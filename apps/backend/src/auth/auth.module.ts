@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+import { Module, forwardRef } from '@nestjs/common';
 import { JwtModule, JwtModuleOptions } from '@nestjs/jwt';
 import { PassportModule } from '@nestjs/passport';
 import { TypeOrmModule } from '@nestjs/typeorm';
@@ -11,13 +11,22 @@ import { JwtStrategy } from './jwt.strategy';
 import { RolesGuard } from './roles.guard';
 import { User } from '../users/entities/user.entity';
 import { PasswordResetToken } from './entities/password-reset-token.entity';
+import { AuditModule } from '../audit/audit.module';
+import { AdminSessionsController } from './admin-sessions.controller';
 import { RefreshToken } from './entities/refresh-token.entity';
+import { SupportSession } from '../support-mode/entities/support-session.entity';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([User, PasswordResetToken, RefreshToken]),
-    UsersModule,
+    TypeOrmModule.forFeature([
+      User,
+      PasswordResetToken,
+      RefreshToken,
+      SupportSession,
+    ]),
+    forwardRef(() => UsersModule),
     EmailModule,
+    forwardRef(() => AuditModule),
     PassportModule,
     JwtModule.registerAsync({
       imports: [ConfigModule],
@@ -30,7 +39,7 @@ import { RefreshToken } from './entities/refresh-token.entity';
       }),
     }),
   ],
-  controllers: [AuthController],
+  controllers: [AuthController, AdminSessionsController],
   providers: [AuthService, JwtStrategy, RolesGuard],
   exports: [AuthService, JwtStrategy, RolesGuard, PassportModule],
 })

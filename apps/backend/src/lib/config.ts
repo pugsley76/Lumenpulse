@@ -29,20 +29,30 @@ import { z } from 'zod';
  * - CACHE_TTL_MS
  * - COINDESK_API_KEY
  * - PYTHON_API_URL
- * - PYTHON_SERVICE_URL
  * - PYTHON_API_KEY
  * - DOMAIN
  * - JWT_EXPIRES_IN
  * - STELLAR_NETWORK
  * - STELLAR_HORIZON_URL
+ * - STELLAR_SOROBAN_RPC_URL
  * - STELLAR_TIMEOUT
  * - STELLAR_RETRY_ATTEMPTS
  * - STELLAR_RETRY_DELAY
+ * - SOROBAN_SIMULATION_TRACE_LEVEL
+ * - STELLAR_CONTRACT_LUMEN_TOKEN
+ * - STELLAR_CONTRACT_CROWDFUND_VAULT
+ * - STELLAR_CONTRACT_PROJECT_REGISTRY
+ * - STELLAR_CONTRACT_CONTRIBUTOR_REGISTRY
+ * - STELLAR_CONTRACT_MATCHING_POOL
+ * - STELLAR_CONTRACT_TREASURY
+ * - STELLAR_CONTRACT_VESTING_WALLET
  * - WEBHOOK_SECRET
  * - WEBHOOK_PROVIDERS
  * - TELEGRAM_BOT_TOKEN
  * - METRICS_ALLOWED_IPS
  * - USE_MOCK_TRANSACTIONS
+ * - BOOTSTRAP_DEMO_DATA_ENABLED
+ * - FRIENDBOT_BOOTSTRAP_ENABLED
  * - LOGGING_ENABLED
  * - LOGGING_LEVEL
  * - LOGGING_INCLUDE_BODY
@@ -60,6 +70,11 @@ import { z } from 'zod';
  * - PORTFOLIO_SNAPSHOT_ATTEMPTS
  * - PORTFOLIO_SNAPSHOT_RETRY_DELAY_MS
  * - PORTFOLIO_SNAPSHOT_QUEUE_METRICS
+ * - OUTBOX_MAX_ATTEMPTS
+ * - OUTBOX_INDEX_CHECK_WINDOW_MINUTES
+ * - OUTBOX_INDEX_CHECK_SETTLE_MINUTES
+ * - OUTBOX_INDEX_CHECK_MAX_ROWS
+ * - OUTBOX_INDEX_CHECK_REQUIRED_TYPES
  * - RATE_LIMIT_TRACK_BY_IP
  * - RATE_LIMIT_TRACK_BY_API_KEY
  * - RATE_LIMIT_API_KEY_HEADER
@@ -83,6 +98,17 @@ import { z } from 'zod';
  * - RATE_LIMIT_WATCHLIST_WRITE_LIMIT
  * - RATE_LIMIT_WATCHLIST_WRITE_TTL_MS
  * - RATE_LIMIT_WATCHLIST_WRITE_BLOCK_MS
+ * - RATE_LIMIT_EXPORT_JOB_LIMIT / _TTL_MS / _BLOCK_MS
+ * - RATE_LIMIT_CONTRACT_SIMULATION_LIMIT / _TTL_MS / _BLOCK_MS
+ * - RATE_LIMIT_BOT_<CLASS>_LIMIT / _TTL_MS / _BLOCK_MS
+ *     (CLASS = GLOBAL | SEARCH_READ | ANALYTICS_READ | EXPORT_JOB | CONTRACT_SIMULATION)
+ * - RATE_LIMIT_SERVICE_<CLASS>_LIMIT / _TTL_MS / _BLOCK_MS (same classes)
+ * - BOT_AUTH_BOT_TOKENS      (SECRET — `botId:token,...`)
+ * - BOT_AUTH_SERVICE_TOKENS  (SECRET — `serviceId:token,...`)
+ * - IDEMPOTENCY_RETENTION_MS
+ * - IDEMPOTENCY_LEASE_MS
+ * - IDEMPOTENCY_CONCURRENCY_TIMEOUT_MS
+ * - IDEMPOTENCY_CLEANUP_CRON
  *
  * NEVER_SERVER:
  * - NEXT_PUBLIC_* (validated client-side only)
@@ -140,6 +166,15 @@ const RATE_LIMIT_DEFAULTS = {
     portfolioWrite: { limit: 20, ttl: 60_000, blockDuration: 120_000 },
     watchlistRead: { limit: 200, ttl: 60_000, blockDuration: 60_000 },
     watchlistWrite: { limit: 30, ttl: 60_000, blockDuration: 120_000 },
+    newsRead: { limit: 120, ttl: 60_000, blockDuration: 60_000 },
+    projectRead: { limit: 100, ttl: 60_000, blockDuration: 60_000 },
+    crowdfundRead: { limit: 100, ttl: 60_000, blockDuration: 60_000 },
+    stellarRead: { limit: 60, ttl: 60_000, blockDuration: 60_000 },
+    searchRead: { limit: 60, ttl: 60_000, blockDuration: 60_000 },
+    analyticsRead: { limit: 60, ttl: 60_000, blockDuration: 60_000 },
+    exportJob: { limit: 20, ttl: 60_000, blockDuration: 120_000 },
+    contractSimulation: { limit: 30, ttl: 60_000, blockDuration: 60_000 },
+    friendbotBootstrap: { limit: 5, ttl: 3_600_000, blockDuration: 3_600_000 },
   },
   staging: {
     global: { limit: 180, ttl: 60_000, blockDuration: 60_000 },
@@ -148,6 +183,15 @@ const RATE_LIMIT_DEFAULTS = {
     portfolioWrite: { limit: 12, ttl: 60_000, blockDuration: 120_000 },
     watchlistRead: { limit: 150, ttl: 60_000, blockDuration: 60_000 },
     watchlistWrite: { limit: 20, ttl: 60_000, blockDuration: 120_000 },
+    newsRead: { limit: 80, ttl: 60_000, blockDuration: 60_000 },
+    projectRead: { limit: 60, ttl: 60_000, blockDuration: 60_000 },
+    crowdfundRead: { limit: 60, ttl: 60_000, blockDuration: 60_000 },
+    stellarRead: { limit: 40, ttl: 60_000, blockDuration: 60_000 },
+    searchRead: { limit: 40, ttl: 60_000, blockDuration: 60_000 },
+    analyticsRead: { limit: 40, ttl: 60_000, blockDuration: 60_000 },
+    exportJob: { limit: 10, ttl: 60_000, blockDuration: 180_000 },
+    contractSimulation: { limit: 15, ttl: 60_000, blockDuration: 120_000 },
+    friendbotBootstrap: { limit: 3, ttl: 3_600_000, blockDuration: 3_600_000 },
   },
   production: {
     global: { limit: 120, ttl: 60_000, blockDuration: 60_000 },
@@ -156,6 +200,15 @@ const RATE_LIMIT_DEFAULTS = {
     portfolioWrite: { limit: 10, ttl: 60_000, blockDuration: 120_000 },
     watchlistRead: { limit: 100, ttl: 60_000, blockDuration: 60_000 },
     watchlistWrite: { limit: 15, ttl: 60_000, blockDuration: 120_000 },
+    newsRead: { limit: 60, ttl: 60_000, blockDuration: 60_000 },
+    projectRead: { limit: 40, ttl: 60_000, blockDuration: 60_000 },
+    crowdfundRead: { limit: 40, ttl: 60_000, blockDuration: 60_000 },
+    stellarRead: { limit: 30, ttl: 60_000, blockDuration: 60_000 },
+    searchRead: { limit: 30, ttl: 60_000, blockDuration: 60_000 },
+    analyticsRead: { limit: 30, ttl: 60_000, blockDuration: 60_000 },
+    exportJob: { limit: 5, ttl: 60_000, blockDuration: 300_000 },
+    contractSimulation: { limit: 10, ttl: 60_000, blockDuration: 120_000 },
+    friendbotBootstrap: { limit: 2, ttl: 3_600_000, blockDuration: 3_600_000 },
   },
 } as const;
 
@@ -350,15 +403,113 @@ const envSchema = z
       .min(1)
       .optional(),
 
+    RATE_LIMIT_NEWS_READ_LIMIT: z.coerce.number().int().min(1).optional(),
+    RATE_LIMIT_NEWS_READ_TTL_MS: z.coerce.number().int().min(1).optional(),
+    RATE_LIMIT_NEWS_READ_BLOCK_MS: z.coerce.number().int().min(1).optional(),
+
+    RATE_LIMIT_PROJECT_READ_LIMIT: z.coerce.number().int().min(1).optional(),
+    RATE_LIMIT_PROJECT_READ_TTL_MS: z.coerce.number().int().min(1).optional(),
+    RATE_LIMIT_PROJECT_READ_BLOCK_MS: z.coerce.number().int().min(1).optional(),
+
+    RATE_LIMIT_CROWDFUND_READ_LIMIT: z.coerce.number().int().min(1).optional(),
+    RATE_LIMIT_CROWDFUND_READ_TTL_MS: z.coerce.number().int().min(1).optional(),
+    RATE_LIMIT_CROWDFUND_READ_BLOCK_MS: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .optional(),
+
+    RATE_LIMIT_STELLAR_READ_LIMIT: z.coerce.number().int().min(1).optional(),
+    RATE_LIMIT_STELLAR_READ_TTL_MS: z.coerce.number().int().min(1).optional(),
+    RATE_LIMIT_STELLAR_READ_BLOCK_MS: z.coerce.number().int().min(1).optional(),
+
+    RATE_LIMIT_SEARCH_READ_LIMIT: z.coerce.number().int().min(1).optional(),
+    RATE_LIMIT_SEARCH_READ_TTL_MS: z.coerce.number().int().min(1).optional(),
+    RATE_LIMIT_SEARCH_READ_BLOCK_MS: z.coerce.number().int().min(1).optional(),
+
+    RATE_LIMIT_ANALYTICS_READ_LIMIT: z.coerce.number().int().min(1).optional(),
+    RATE_LIMIT_ANALYTICS_READ_TTL_MS: z.coerce.number().int().min(1).optional(),
+    RATE_LIMIT_ANALYTICS_READ_BLOCK_MS: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .optional(),
+
+    RATE_LIMIT_FRIENDBOT_BOOTSTRAP_LIMIT: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .optional(),
+    RATE_LIMIT_FRIENDBOT_BOOTSTRAP_TTL_MS: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .optional(),
+    RATE_LIMIT_FRIENDBOT_BOOTSTRAP_BLOCK_MS: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .optional(),
+
+    RATE_LIMIT_EXPORT_JOB_LIMIT: z.coerce.number().int().min(1).optional(),
+    RATE_LIMIT_EXPORT_JOB_TTL_MS: z.coerce.number().int().min(1).optional(),
+    RATE_LIMIT_EXPORT_JOB_BLOCK_MS: z.coerce.number().int().min(1).optional(),
+
+    RATE_LIMIT_CONTRACT_SIMULATION_LIMIT: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .optional(),
+    RATE_LIMIT_CONTRACT_SIMULATION_TTL_MS: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .optional(),
+    RATE_LIMIT_CONTRACT_SIMULATION_BLOCK_MS: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .optional(),
+
+    // Bot / service principal credentials used by bot-auth (SECRET — never log).
+    // Format: comma-separated `principalId:token` pairs.
+    BOT_AUTH_BOT_TOKENS: z.string().trim().optional(),
+    BOT_AUTH_SERVICE_TOKENS: z.string().trim().optional(),
+
+    IP_ALLOWLIST: z.string().trim().optional(),
+    IP_DENYLIST: z.string().trim().optional(),
+
     STELLAR_NETWORK: z.enum(['testnet', 'mainnet']).default('testnet'),
     STELLAR_HORIZON_URL: z.string().trim().optional(),
+    STELLAR_SOROBAN_RPC_URL: z.string().trim().optional(),
     STELLAR_TIMEOUT: z.coerce.number().int().min(1).default(30_000),
     STELLAR_RETRY_ATTEMPTS: z.coerce.number().int().min(0).default(3),
     STELLAR_RETRY_DELAY: z.coerce.number().int().min(0).default(1_000),
+    SOROBAN_SIMULATION_CACHE_ENABLED: z.preprocess(
+      parseBoolean,
+      z.boolean().default(true),
+    ),
+    SOROBAN_SIMULATION_TRACE_LEVEL: z
+      .enum(['off', 'summary', 'verbose'])
+      .default('summary'),
     STELLAR_SERVER_SECRET: z.string().min(1), // SECRET — never log
+    STELLAR_BALANCE_CACHE_TTL: z.coerce.number().int().min(1).default(30_000),
+    STELLAR_OPERATIONS_CACHE_TTL: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .default(15_000),
 
-    PYTHON_API_URL: z.string().trim().default('http://localhost:8000'),
-    PYTHON_SERVICE_URL: z.string().trim().optional(),
+    // Soroban contract addresses (optional — null when not yet deployed)
+    STELLAR_CONTRACT_LUMEN_TOKEN: z.string().trim().optional(),
+    STELLAR_CONTRACT_CROWDFUND_VAULT: z.string().trim().optional(),
+    STELLAR_CONTRACT_PROJECT_REGISTRY: z.string().trim().optional(),
+    STELLAR_CONTRACT_CONTRIBUTOR_REGISTRY: z.string().trim().optional(),
+    STELLAR_CONTRACT_MATCHING_POOL: z.string().trim().optional(),
+    STELLAR_CONTRACT_TREASURY: z.string().trim().optional(),
+    STELLAR_CONTRACT_VESTING_WALLET: z.string().trim().optional(),
+
+    PYTHON_API_URL: z.string().trim().optional(),
     PYTHON_API_KEY: z.string().trim().optional(),
 
     COINDESK_API_KEY: z.string().trim().optional(),
@@ -370,11 +521,41 @@ const envSchema = z
     WEBHOOK_SECRET: z.string().trim().optional(),
     WEBHOOK_PROVIDERS: z.string().trim().optional(),
 
+    CONTRACT_ADMIN_API_KEY: z.string().trim().optional(),
+    CONTRACT_ADMIN_TRUSTED_CALLER_ENABLED: z.preprocess(
+      parseBoolean,
+      z.boolean().default(false),
+    ),
+
+    SOROBAN_INGEST_SECRET: z.string().trim().optional(),
+    SOROBAN_TIMESTAMP_TOLERANCE_MS: z.coerce
+      .number()
+      .int()
+      .min(1_000)
+      .optional(),
+    SOROBAN_INDEXER_START_LEDGER: z.coerce.number().int().min(0).default(0),
+
+    // Drift alert ingest from data-processing (#1447)
+    DRIFT_ALERT_INGEST_SECRET: z.string().trim().optional(),
+    DRIFT_ALERT_TIMESTAMP_TOLERANCE_MS: z.coerce
+      .number()
+      .int()
+      .min(1_000)
+      .optional(),
+
     TELEGRAM_BOT_TOKEN: z.string().trim().optional(),
     METRICS_ALLOWED_IPS: z.string().trim().optional(),
     USE_MOCK_TRANSACTIONS: z.preprocess(
       parseBoolean,
       z.boolean().default(true),
+    ),
+    BOOTSTRAP_DEMO_DATA_ENABLED: z.preprocess(
+      parseBoolean,
+      z.boolean().default(false),
+    ),
+    FRIENDBOT_BOOTSTRAP_ENABLED: z.preprocess(
+      parseBoolean,
+      z.boolean().default(false),
     ),
 
     LOGGING_ENABLED: z.preprocess(parseBoolean, z.boolean().default(true)),
@@ -413,6 +594,53 @@ const envSchema = z
       parseBoolean,
       z.boolean().default(false),
     ),
+
+    // Outbox relay — dispatch attempts before an event is dead-lettered.
+    OUTBOX_MAX_ATTEMPTS: z.coerce.number().int().min(1).default(5),
+
+    // Outbox ↔ soroban event index consistency check
+    // (see apps/backend/src/outbox-index-consistency).
+    OUTBOX_INDEX_CHECK_WINDOW_MINUTES: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .default(120),
+    OUTBOX_INDEX_CHECK_SETTLE_MINUTES: z.coerce
+      .number()
+      .int()
+      .min(0)
+      .default(15),
+    OUTBOX_INDEX_CHECK_MAX_ROWS: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .max(50_000)
+      .default(5_000),
+    OUTBOX_INDEX_CHECK_REQUIRED_TYPES: z.string().trim().optional(),
+
+    // Idempotency keys (see apps/backend/src/idempotency)
+    IDEMPOTENCY_RETENTION_MS: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .default(86_400_000),
+    IDEMPOTENCY_LEASE_MS: z.coerce.number().int().min(1).default(60_000),
+    IDEMPOTENCY_CONCURRENCY_TIMEOUT_MS: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .default(30_000),
+    IDEMPOTENCY_CLEANUP_CRON: z.string().trim().default('0 3 * * *'),
+
+    // Runtime secret rotation (see config/secret-rotation.service.ts)
+    SECRET_ROTATION_TRIGGER_TOKEN: z.string().trim().optional(),
+    SECRET_ROTATION_OVERLAP_MS: z.coerce
+      .number()
+      .int()
+      .min(0)
+      .default(86_400_000),
+
+    SHUTDOWN_GRACE_PERIOD_MS: z.coerce.number().int().min(0).default(15_000),
   })
   .superRefine((values, context) => {
     if (values.NODE_ENV === 'production' && !values.CORS_ORIGIN) {
@@ -423,7 +651,100 @@ const envSchema = z
         path: ['CORS_ORIGIN'],
       });
     }
+
+    if (
+      values.NODE_ENV !== 'development' &&
+      values.NODE_ENV !== 'test' &&
+      !values.PYTHON_API_URL
+    ) {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'PYTHON_API_URL must be set in non-development environments.',
+        path: ['PYTHON_API_URL'],
+      });
+    }
+
+    // Network-specific configuration separation (Issue #1587)
+    if (values.STELLAR_NETWORK === 'mainnet') {
+      if (values.BOOTSTRAP_DEMO_DATA_ENABLED) {
+        context.addIssue({
+          code: z.ZodIssueCode.custom,
+          message:
+            'BOOTSTRAP_DEMO_DATA_ENABLED is a testnet-only facility and must not be enabled under mainnet configuration.',
+          path: ['BOOTSTRAP_DEMO_DATA_ENABLED'],
+        });
+      }
+      if (values.FRIENDBOT_BOOTSTRAP_ENABLED) {
+        context.addIssue({
+          code: z.ZodIssueCode.custom,
+          message:
+            'FRIENDBOT_BOOTSTRAP_ENABLED is a testnet-only facility and must not be enabled under mainnet configuration.',
+          path: ['FRIENDBOT_BOOTSTRAP_ENABLED'],
+        });
+      }
+      if (values.USE_MOCK_TRANSACTIONS) {
+        context.addIssue({
+          code: z.ZodIssueCode.custom,
+          message:
+            'USE_MOCK_TRANSACTIONS is prohibited under mainnet configuration.',
+          path: ['USE_MOCK_TRANSACTIONS'],
+        });
+      }
+      if (
+        values.STELLAR_HORIZON_URL &&
+        /testnet|friendbot/i.test(values.STELLAR_HORIZON_URL)
+      ) {
+        context.addIssue({
+          code: z.ZodIssueCode.custom,
+          message:
+            'STELLAR_HORIZON_URL must not point to testnet or friendbot under mainnet configuration.',
+          path: ['STELLAR_HORIZON_URL'],
+        });
+      }
+      if (
+        values.STELLAR_SOROBAN_RPC_URL &&
+        /testnet/i.test(values.STELLAR_SOROBAN_RPC_URL)
+      ) {
+        context.addIssue({
+          code: z.ZodIssueCode.custom,
+          message:
+            'STELLAR_SOROBAN_RPC_URL must not point to testnet under mainnet configuration.',
+          path: ['STELLAR_SOROBAN_RPC_URL'],
+        });
+      }
+    } else if (values.STELLAR_NETWORK === 'testnet') {
+      if (
+        values.STELLAR_HORIZON_URL &&
+        (values.STELLAR_HORIZON_URL === 'https://horizon.stellar.org' ||
+          values.STELLAR_HORIZON_URL === 'https://horizon.stellar.org/')
+      ) {
+        context.addIssue({
+          code: z.ZodIssueCode.custom,
+          message:
+            'STELLAR_HORIZON_URL must not point to public mainnet under testnet configuration.',
+          path: ['STELLAR_HORIZON_URL'],
+        });
+      }
+      if (
+        values.STELLAR_SOROBAN_RPC_URL &&
+        (values.STELLAR_SOROBAN_RPC_URL === 'https://soroban.stellar.org' ||
+          values.STELLAR_SOROBAN_RPC_URL === 'https://soroban.stellar.org/')
+      ) {
+        context.addIssue({
+          code: z.ZodIssueCode.custom,
+          message:
+            'STELLAR_SOROBAN_RPC_URL must not point to public mainnet under testnet configuration.',
+          path: ['STELLAR_SOROBAN_RPC_URL'],
+        });
+      }
+    }
   });
+
+export { envSchema };
+
+export function validateConfiguration(raw: Record<string, unknown>) {
+  return envSchema.safeParse(raw);
+}
 
 const rawEnvironment = {
   ...process.env,
@@ -431,6 +752,9 @@ const rawEnvironment = {
   ENVIRONMENT: process.env.ENVIRONMENT || runtime.environment,
   DB_DATABASE:
     process.env.DB_DATABASE || process.env.DB_NAME || process.env.DB_DATABASE,
+  USE_MOCK_TRANSACTIONS:
+    process.env.USE_MOCK_TRANSACTIONS ??
+    (process.env.STELLAR_NETWORK === 'mainnet' ? 'false' : undefined),
 };
 
 const parseResult = envSchema.safeParse(rawEnvironment);
@@ -450,6 +774,9 @@ if (!parseResult.success) {
 }
 
 const parsedEnv = parseResult.data;
+const pythonApiUrl = parsedEnv.PYTHON_API_URL || 'http://localhost:8000';
+process.env.PYTHON_API_URL = pythonApiUrl;
+
 const rateLimitDefaults =
   RATE_LIMIT_DEFAULTS[getRateLimitEnvironment(parsedEnv.NODE_ENV)];
 
@@ -511,6 +838,102 @@ const resolvedRateLimit = {
     blockDuration:
       parsedEnv.RATE_LIMIT_WATCHLIST_WRITE_BLOCK_MS ??
       rateLimitDefaults.watchlistWrite.blockDuration,
+  },
+  newsRead: {
+    limit:
+      parsedEnv.RATE_LIMIT_NEWS_READ_LIMIT ?? rateLimitDefaults.newsRead.limit,
+    ttl:
+      parsedEnv.RATE_LIMIT_NEWS_READ_TTL_MS ?? rateLimitDefaults.newsRead.ttl,
+    blockDuration:
+      parsedEnv.RATE_LIMIT_NEWS_READ_BLOCK_MS ??
+      rateLimitDefaults.newsRead.blockDuration,
+  },
+  projectRead: {
+    limit:
+      parsedEnv.RATE_LIMIT_PROJECT_READ_LIMIT ??
+      rateLimitDefaults.projectRead.limit,
+    ttl:
+      parsedEnv.RATE_LIMIT_PROJECT_READ_TTL_MS ??
+      rateLimitDefaults.projectRead.ttl,
+    blockDuration:
+      parsedEnv.RATE_LIMIT_PROJECT_READ_BLOCK_MS ??
+      rateLimitDefaults.projectRead.blockDuration,
+  },
+  crowdfundRead: {
+    limit:
+      parsedEnv.RATE_LIMIT_CROWDFUND_READ_LIMIT ??
+      rateLimitDefaults.crowdfundRead.limit,
+    ttl:
+      parsedEnv.RATE_LIMIT_CROWDFUND_READ_TTL_MS ??
+      rateLimitDefaults.crowdfundRead.ttl,
+    blockDuration:
+      parsedEnv.RATE_LIMIT_CROWDFUND_READ_BLOCK_MS ??
+      rateLimitDefaults.crowdfundRead.blockDuration,
+  },
+  stellarRead: {
+    limit:
+      parsedEnv.RATE_LIMIT_STELLAR_READ_LIMIT ??
+      rateLimitDefaults.stellarRead.limit,
+    ttl:
+      parsedEnv.RATE_LIMIT_STELLAR_READ_TTL_MS ??
+      rateLimitDefaults.stellarRead.ttl,
+    blockDuration:
+      parsedEnv.RATE_LIMIT_STELLAR_READ_BLOCK_MS ??
+      rateLimitDefaults.stellarRead.blockDuration,
+  },
+  searchRead: {
+    limit:
+      parsedEnv.RATE_LIMIT_SEARCH_READ_LIMIT ??
+      rateLimitDefaults.searchRead.limit,
+    ttl:
+      parsedEnv.RATE_LIMIT_SEARCH_READ_TTL_MS ??
+      rateLimitDefaults.searchRead.ttl,
+    blockDuration:
+      parsedEnv.RATE_LIMIT_SEARCH_READ_BLOCK_MS ??
+      rateLimitDefaults.searchRead.blockDuration,
+  },
+  analyticsRead: {
+    limit:
+      parsedEnv.RATE_LIMIT_ANALYTICS_READ_LIMIT ??
+      rateLimitDefaults.analyticsRead.limit,
+    ttl:
+      parsedEnv.RATE_LIMIT_ANALYTICS_READ_TTL_MS ??
+      rateLimitDefaults.analyticsRead.ttl,
+    blockDuration:
+      parsedEnv.RATE_LIMIT_ANALYTICS_READ_BLOCK_MS ??
+      rateLimitDefaults.analyticsRead.blockDuration,
+  },
+  exportJob: {
+    limit:
+      parsedEnv.RATE_LIMIT_EXPORT_JOB_LIMIT ??
+      rateLimitDefaults.exportJob.limit,
+    ttl:
+      parsedEnv.RATE_LIMIT_EXPORT_JOB_TTL_MS ?? rateLimitDefaults.exportJob.ttl,
+    blockDuration:
+      parsedEnv.RATE_LIMIT_EXPORT_JOB_BLOCK_MS ??
+      rateLimitDefaults.exportJob.blockDuration,
+  },
+  contractSimulation: {
+    limit:
+      parsedEnv.RATE_LIMIT_CONTRACT_SIMULATION_LIMIT ??
+      rateLimitDefaults.contractSimulation.limit,
+    ttl:
+      parsedEnv.RATE_LIMIT_CONTRACT_SIMULATION_TTL_MS ??
+      rateLimitDefaults.contractSimulation.ttl,
+    blockDuration:
+      parsedEnv.RATE_LIMIT_CONTRACT_SIMULATION_BLOCK_MS ??
+      rateLimitDefaults.contractSimulation.blockDuration,
+  },
+  friendbotBootstrap: {
+    limit:
+      parsedEnv.RATE_LIMIT_FRIENDBOT_BOOTSTRAP_LIMIT ??
+      rateLimitDefaults.friendbotBootstrap.limit,
+    ttl:
+      parsedEnv.RATE_LIMIT_FRIENDBOT_BOOTSTRAP_TTL_MS ??
+      rateLimitDefaults.friendbotBootstrap.ttl,
+    blockDuration:
+      parsedEnv.RATE_LIMIT_FRIENDBOT_BOOTSTRAP_BLOCK_MS ??
+      rateLimitDefaults.friendbotBootstrap.blockDuration,
   },
 };
 
@@ -601,16 +1024,136 @@ const optionalSummary = [
     'RATE_LIMIT_WATCHLIST_WRITE_BLOCK_MS',
     String(resolvedRateLimit.watchlistWrite.blockDuration),
   ],
+  ['RATE_LIMIT_NEWS_READ_LIMIT', String(resolvedRateLimit.newsRead.limit)],
+  ['RATE_LIMIT_NEWS_READ_TTL_MS', String(resolvedRateLimit.newsRead.ttl)],
+  [
+    'RATE_LIMIT_NEWS_READ_BLOCK_MS',
+    String(resolvedRateLimit.newsRead.blockDuration),
+  ],
+  [
+    'RATE_LIMIT_PROJECT_READ_LIMIT',
+    String(resolvedRateLimit.projectRead.limit),
+  ],
+  ['RATE_LIMIT_PROJECT_READ_TTL_MS', String(resolvedRateLimit.projectRead.ttl)],
+  [
+    'RATE_LIMIT_PROJECT_READ_BLOCK_MS',
+    String(resolvedRateLimit.projectRead.blockDuration),
+  ],
+  [
+    'RATE_LIMIT_CROWDFUND_READ_LIMIT',
+    String(resolvedRateLimit.crowdfundRead.limit),
+  ],
+  [
+    'RATE_LIMIT_CROWDFUND_READ_TTL_MS',
+    String(resolvedRateLimit.crowdfundRead.ttl),
+  ],
+  [
+    'RATE_LIMIT_CROWDFUND_READ_BLOCK_MS',
+    String(resolvedRateLimit.crowdfundRead.blockDuration),
+  ],
+  [
+    'RATE_LIMIT_STELLAR_READ_LIMIT',
+    String(resolvedRateLimit.stellarRead.limit),
+  ],
+  ['RATE_LIMIT_STELLAR_READ_TTL_MS', String(resolvedRateLimit.stellarRead.ttl)],
+  [
+    'RATE_LIMIT_STELLAR_READ_BLOCK_MS',
+    String(resolvedRateLimit.stellarRead.blockDuration),
+  ],
+  ['RATE_LIMIT_SEARCH_READ_LIMIT', String(resolvedRateLimit.searchRead.limit)],
+  ['RATE_LIMIT_SEARCH_READ_TTL_MS', String(resolvedRateLimit.searchRead.ttl)],
+  [
+    'RATE_LIMIT_SEARCH_READ_BLOCK_MS',
+    String(resolvedRateLimit.searchRead.blockDuration),
+  ],
+  [
+    'RATE_LIMIT_ANALYTICS_READ_LIMIT',
+    String(resolvedRateLimit.analyticsRead.limit),
+  ],
+  [
+    'RATE_LIMIT_ANALYTICS_READ_TTL_MS',
+    String(resolvedRateLimit.analyticsRead.ttl),
+  ],
+  [
+    'RATE_LIMIT_ANALYTICS_READ_BLOCK_MS',
+    String(resolvedRateLimit.analyticsRead.blockDuration),
+  ],
+  [
+    'RATE_LIMIT_FRIENDBOT_BOOTSTRAP_LIMIT',
+    String(resolvedRateLimit.friendbotBootstrap.limit),
+  ],
+  [
+    'RATE_LIMIT_FRIENDBOT_BOOTSTRAP_TTL_MS',
+    String(resolvedRateLimit.friendbotBootstrap.ttl),
+  ],
+  [
+    'RATE_LIMIT_FRIENDBOT_BOOTSTRAP_BLOCK_MS',
+    String(resolvedRateLimit.friendbotBootstrap.blockDuration),
+  ],
+  ['RATE_LIMIT_EXPORT_JOB_LIMIT', String(resolvedRateLimit.exportJob.limit)],
+  ['RATE_LIMIT_EXPORT_JOB_TTL_MS', String(resolvedRateLimit.exportJob.ttl)],
+  [
+    'RATE_LIMIT_EXPORT_JOB_BLOCK_MS',
+    String(resolvedRateLimit.exportJob.blockDuration),
+  ],
+  [
+    'RATE_LIMIT_CONTRACT_SIMULATION_LIMIT',
+    String(resolvedRateLimit.contractSimulation.limit),
+  ],
+  [
+    'RATE_LIMIT_CONTRACT_SIMULATION_TTL_MS',
+    String(resolvedRateLimit.contractSimulation.ttl),
+  ],
+  [
+    'RATE_LIMIT_CONTRACT_SIMULATION_BLOCK_MS',
+    String(resolvedRateLimit.contractSimulation.blockDuration),
+  ],
+  [
+    'BOT_AUTH_BOT_TOKENS',
+    parsedEnv.BOT_AUTH_BOT_TOKENS ? '[REDACTED]' : '(not set)',
+  ],
+  [
+    'BOT_AUTH_SERVICE_TOKENS',
+    parsedEnv.BOT_AUTH_SERVICE_TOKENS ? '[REDACTED]' : '(not set)',
+  ],
+  ['IP_ALLOWLIST', parsedEnv.IP_ALLOWLIST ?? '(not set)'],
+  ['IP_DENYLIST', parsedEnv.IP_DENYLIST ?? '(not set)'],
   ['STELLAR_NETWORK', parsedEnv.STELLAR_NETWORK],
   ['STELLAR_HORIZON_URL', parsedEnv.STELLAR_HORIZON_URL ?? '(auto)'],
+  ['STELLAR_SOROBAN_RPC_URL', parsedEnv.STELLAR_SOROBAN_RPC_URL ?? '(auto)'],
   ['STELLAR_TIMEOUT', String(parsedEnv.STELLAR_TIMEOUT)],
   ['STELLAR_RETRY_ATTEMPTS', String(parsedEnv.STELLAR_RETRY_ATTEMPTS)],
   ['STELLAR_RETRY_DELAY', String(parsedEnv.STELLAR_RETRY_DELAY)],
-  ['PYTHON_API_URL', parsedEnv.PYTHON_API_URL],
+  ['SOROBAN_SIMULATION_TRACE_LEVEL', parsedEnv.SOROBAN_SIMULATION_TRACE_LEVEL],
   [
-    'PYTHON_SERVICE_URL',
-    parsedEnv.PYTHON_SERVICE_URL ?? '(defaults to PYTHON_API_URL)',
+    'STELLAR_CONTRACT_LUMEN_TOKEN',
+    parsedEnv.STELLAR_CONTRACT_LUMEN_TOKEN ?? '(not set)',
   ],
+  [
+    'STELLAR_CONTRACT_CROWDFUND_VAULT',
+    parsedEnv.STELLAR_CONTRACT_CROWDFUND_VAULT ?? '(not set)',
+  ],
+  [
+    'STELLAR_CONTRACT_PROJECT_REGISTRY',
+    parsedEnv.STELLAR_CONTRACT_PROJECT_REGISTRY ?? '(not set)',
+  ],
+  [
+    'STELLAR_CONTRACT_CONTRIBUTOR_REGISTRY',
+    parsedEnv.STELLAR_CONTRACT_CONTRIBUTOR_REGISTRY ?? '(not set)',
+  ],
+  [
+    'STELLAR_CONTRACT_MATCHING_POOL',
+    parsedEnv.STELLAR_CONTRACT_MATCHING_POOL ?? '(not set)',
+  ],
+  [
+    'STELLAR_CONTRACT_TREASURY',
+    parsedEnv.STELLAR_CONTRACT_TREASURY ?? '(not set)',
+  ],
+  [
+    'STELLAR_CONTRACT_VESTING_WALLET',
+    parsedEnv.STELLAR_CONTRACT_VESTING_WALLET ?? '(not set)',
+  ],
+  ['PYTHON_API_URL', pythonApiUrl],
   ['PYTHON_API_KEY', parsedEnv.PYTHON_API_KEY ? '[REDACTED]' : '(not set)'],
   ['COINDESK_API_KEY', parsedEnv.COINDESK_API_KEY ? '[REDACTED]' : '(not set)'],
   ['JWT_EXPIRES_IN', parsedEnv.JWT_EXPIRES_IN],
@@ -619,6 +1162,34 @@ const optionalSummary = [
   [
     'WEBHOOK_PROVIDERS',
     parsedEnv.WEBHOOK_PROVIDERS ? '[REDACTED]' : '(not set)',
+  ],
+  [
+    'CONTRACT_ADMIN_API_KEY',
+    parsedEnv.CONTRACT_ADMIN_API_KEY ? '[REDACTED]' : '(not set)',
+  ],
+  [
+    'CONTRACT_ADMIN_TRUSTED_CALLER_ENABLED',
+    String(parsedEnv.CONTRACT_ADMIN_TRUSTED_CALLER_ENABLED),
+  ],
+  [
+    'SOROBAN_INGEST_SECRET',
+    parsedEnv.SOROBAN_INGEST_SECRET ? '[REDACTED]' : '(not set)',
+  ],
+  [
+    'SOROBAN_TIMESTAMP_TOLERANCE_MS',
+    String(parsedEnv.SOROBAN_TIMESTAMP_TOLERANCE_MS ?? 300_000),
+  ],
+  [
+    'SOROBAN_INDEXER_START_LEDGER',
+    String(parsedEnv.SOROBAN_INDEXER_START_LEDGER),
+  ],
+  [
+    'DRIFT_ALERT_INGEST_SECRET',
+    parsedEnv.DRIFT_ALERT_INGEST_SECRET ? '[REDACTED]' : '(not set)',
+  ],
+  [
+    'DRIFT_ALERT_TIMESTAMP_TOLERANCE_MS',
+    String(parsedEnv.DRIFT_ALERT_TIMESTAMP_TOLERANCE_MS ?? 300_000),
   ],
   [
     'TELEGRAM_BOT_TOKEN',
@@ -667,6 +1238,35 @@ const optionalSummary = [
     'PORTFOLIO_SNAPSHOT_QUEUE_METRICS',
     String(parsedEnv.PORTFOLIO_SNAPSHOT_QUEUE_METRICS),
   ],
+  ['OUTBOX_MAX_ATTEMPTS', String(parsedEnv.OUTBOX_MAX_ATTEMPTS)],
+  [
+    'OUTBOX_INDEX_CHECK_WINDOW_MINUTES',
+    String(parsedEnv.OUTBOX_INDEX_CHECK_WINDOW_MINUTES),
+  ],
+  [
+    'OUTBOX_INDEX_CHECK_SETTLE_MINUTES',
+    String(parsedEnv.OUTBOX_INDEX_CHECK_SETTLE_MINUTES),
+  ],
+  [
+    'OUTBOX_INDEX_CHECK_MAX_ROWS',
+    String(parsedEnv.OUTBOX_INDEX_CHECK_MAX_ROWS),
+  ],
+  [
+    'OUTBOX_INDEX_CHECK_REQUIRED_TYPES',
+    parsedEnv.OUTBOX_INDEX_CHECK_REQUIRED_TYPES || '(none)',
+  ],
+  ['IDEMPOTENCY_RETENTION_MS', String(parsedEnv.IDEMPOTENCY_RETENTION_MS)],
+  ['IDEMPOTENCY_LEASE_MS', String(parsedEnv.IDEMPOTENCY_LEASE_MS)],
+  [
+    'IDEMPOTENCY_CONCURRENCY_TIMEOUT_MS',
+    String(parsedEnv.IDEMPOTENCY_CONCURRENCY_TIMEOUT_MS),
+  ],
+  ['IDEMPOTENCY_CLEANUP_CRON', parsedEnv.IDEMPOTENCY_CLEANUP_CRON],
+  [
+    'SECRET_ROTATION_TRIGGER_TOKEN',
+    parsedEnv.SECRET_ROTATION_TRIGGER_TOKEN ? '[REDACTED]' : '(not set)',
+  ],
+  ['SECRET_ROTATION_OVERLAP_MS', String(parsedEnv.SECRET_ROTATION_OVERLAP_MS)],
 ] as const;
 
 const wasDefaulted = (key: string): boolean => {
@@ -736,6 +1336,7 @@ export const config = Object.freeze({
       ? resolvedCorsOrigin[0]
       : resolvedCorsOrigin,
   ),
+  shutdownGracePeriodMs: parsedEnv.SHUTDOWN_GRACE_PERIOD_MS,
   database: Object.freeze({
     host: parsedEnv.DB_HOST,
     port: parsedEnv.DB_PORT,
@@ -754,10 +1355,24 @@ export const config = Object.freeze({
     horizonUrl:
       parsedEnv.STELLAR_HORIZON_URL ||
       defaultHorizonUrls[parsedEnv.STELLAR_NETWORK],
+    sorobanRpcUrl: parsedEnv.STELLAR_SOROBAN_RPC_URL ?? null,
     timeout: parsedEnv.STELLAR_TIMEOUT,
     retryAttempts: parsedEnv.STELLAR_RETRY_ATTEMPTS,
     retryDelay: parsedEnv.STELLAR_RETRY_DELAY,
+    simulationCacheEnabled: parsedEnv.SOROBAN_SIMULATION_CACHE_ENABLED,
+    simulationTraceLevel: parsedEnv.SOROBAN_SIMULATION_TRACE_LEVEL,
+    balanceCacheTTL: parsedEnv.STELLAR_BALANCE_CACHE_TTL,
+    operationsCacheTTL: parsedEnv.STELLAR_OPERATIONS_CACHE_TTL,
     serverSecret: new SecretString(parsedEnv.STELLAR_SERVER_SECRET),
+    contracts: Object.freeze({
+      lumenToken: parsedEnv.STELLAR_CONTRACT_LUMEN_TOKEN ?? null,
+      crowdfundVault: parsedEnv.STELLAR_CONTRACT_CROWDFUND_VAULT ?? null,
+      projectRegistry: parsedEnv.STELLAR_CONTRACT_PROJECT_REGISTRY ?? null,
+      contributorRegistry:
+        parsedEnv.STELLAR_CONTRACT_CONTRIBUTOR_REGISTRY ?? null,
+      matchingPool: parsedEnv.STELLAR_CONTRACT_MATCHING_POOL ?? null,
+      treasury: parsedEnv.STELLAR_CONTRACT_TREASURY ?? null,
+    }),
   }),
   auth: Object.freeze({
     jwtSecret: new SecretString(parsedEnv.JWT_SECRET),
@@ -765,8 +1380,7 @@ export const config = Object.freeze({
     domain: parsedEnv.DOMAIN,
   }),
   python: Object.freeze({
-    apiUrl: parsedEnv.PYTHON_API_URL,
-    serviceUrl: parsedEnv.PYTHON_SERVICE_URL || parsedEnv.PYTHON_API_URL,
+    apiUrl: pythonApiUrl,
     apiKey: parsedEnv.PYTHON_API_KEY,
   }),
   apiKeys: Object.freeze({
@@ -774,6 +1388,20 @@ export const config = Object.freeze({
     webhookSecret: parsedEnv.WEBHOOK_SECRET,
     webhookProviders: parsedEnv.WEBHOOK_PROVIDERS,
     telegramBotToken: parsedEnv.TELEGRAM_BOT_TOKEN,
+    contractAdmin: parsedEnv.CONTRACT_ADMIN_API_KEY,
+  }),
+  contractAdmin: Object.freeze({
+    trustedCallerEnabled: parsedEnv.CONTRACT_ADMIN_TRUSTED_CALLER_ENABLED,
+  }),
+  soroban: Object.freeze({
+    ingestSecret: parsedEnv.SOROBAN_INGEST_SECRET,
+    timestampToleranceMs: parsedEnv.SOROBAN_TIMESTAMP_TOLERANCE_MS ?? 300_000,
+    indexerStartLedger: parsedEnv.SOROBAN_INDEXER_START_LEDGER,
+  }),
+  driftAlerts: Object.freeze({
+    ingestSecret: parsedEnv.DRIFT_ALERT_INGEST_SECRET,
+    timestampToleranceMs:
+      parsedEnv.DRIFT_ALERT_TIMESTAMP_TOLERANCE_MS ?? 300_000,
   }),
   metrics: Object.freeze({
     allowedIps: Object.freeze(splitCsv(parsedEnv.METRICS_ALLOWED_IPS)),
@@ -802,6 +1430,8 @@ export const config = Object.freeze({
   }),
   featureFlags: Object.freeze({
     useMockTransactions: parsedEnv.USE_MOCK_TRANSACTIONS,
+    bootstrapDemoData: parsedEnv.BOOTSTRAP_DEMO_DATA_ENABLED,
+    friendbotBootstrap: parsedEnv.FRIENDBOT_BOOTSTRAP_ENABLED,
   }),
   portfolioSnapshot: Object.freeze({
     concurrency: parsedEnv.PORTFOLIO_SNAPSHOT_CONCURRENCY,
@@ -809,6 +1439,61 @@ export const config = Object.freeze({
     attempts: parsedEnv.PORTFOLIO_SNAPSHOT_ATTEMPTS,
     retryDelayMs: parsedEnv.PORTFOLIO_SNAPSHOT_RETRY_DELAY_MS,
     queueMetrics: parsedEnv.PORTFOLIO_SNAPSHOT_QUEUE_METRICS,
+  }),
+  outbox: Object.freeze({
+    /**
+     * Dispatch attempts before an outbox event is moved to the dead-letter
+     * queue and stops blocking the relay. Default 5.
+     */
+    maxAttempts: parsedEnv.OUTBOX_MAX_ATTEMPTS,
+  }),
+  outboxIndexCheck: Object.freeze({
+    /** Length of the createdAt / processedAt window compared per run. */
+    windowMinutes: parsedEnv.OUTBOX_INDEX_CHECK_WINDOW_MINUTES,
+    /** Recent records are left alone so in-flight work is not flagged. */
+    settleMinutes: parsedEnv.OUTBOX_INDEX_CHECK_SETTLE_MINUTES,
+    /** Per-query row cap that bounds the cost of one run. */
+    maxRows: parsedEnv.OUTBOX_INDEX_CHECK_MAX_ROWS,
+    /**
+     * Soroban canonical event types that must always have an outbox event.
+     * Empty disables the indexed-but-never-published direction.
+     */
+    requiredTypes: Object.freeze(
+      splitCsv(parsedEnv.OUTBOX_INDEX_CHECK_REQUIRED_TYPES),
+    ),
+  }),
+  idempotency: Object.freeze({
+    /**
+     * How long a completed `Idempotency-Key` response is replayed. Default 24h.
+     */
+    retentionMs: parsedEnv.IDEMPOTENCY_RETENTION_MS,
+    /**
+     * How long an in_progress claim is held before a retry can reclaim it.
+     * Default 60s.
+     */
+    leaseMs: parsedEnv.IDEMPOTENCY_LEASE_MS,
+    /**
+     * How long a concurrent request waits for the request that owns the key
+     * to finish. Default 30s.
+     */
+    concurrencyTimeoutMs: parsedEnv.IDEMPOTENCY_CONCURRENCY_TIMEOUT_MS,
+    /**
+     * Cron expression for the scheduled cleanup of expired records.
+     * Default: daily at 03:00 UTC.
+     */
+    cleanupCron: parsedEnv.IDEMPOTENCY_CLEANUP_CRON,
+  }),
+  secretRotation: Object.freeze({
+    /**
+     * Shared token required by the rotation trigger. When unset the trigger
+     * endpoint is disabled (503).
+     */
+    triggerToken: parsedEnv.SECRET_ROTATION_TRIGGER_TOKEN ?? null,
+    /**
+     * Default window during which a rotated secret's previous value is still
+     * accepted. Default 24h.
+     */
+    overlapMs: parsedEnv.SECRET_ROTATION_OVERLAP_MS,
   }),
   rateLimit: Object.freeze({
     tracker: Object.freeze({
@@ -848,6 +1533,59 @@ export const config = Object.freeze({
       ttl: resolvedRateLimit.watchlistWrite.ttl,
       blockDuration: resolvedRateLimit.watchlistWrite.blockDuration,
     }),
+    newsRead: Object.freeze({
+      limit: resolvedRateLimit.newsRead.limit,
+      ttl: resolvedRateLimit.newsRead.ttl,
+      blockDuration: resolvedRateLimit.newsRead.blockDuration,
+    }),
+    projectRead: Object.freeze({
+      limit: resolvedRateLimit.projectRead.limit,
+      ttl: resolvedRateLimit.projectRead.ttl,
+      blockDuration: resolvedRateLimit.projectRead.blockDuration,
+    }),
+    crowdfundRead: Object.freeze({
+      limit: resolvedRateLimit.crowdfundRead.limit,
+      ttl: resolvedRateLimit.crowdfundRead.ttl,
+      blockDuration: resolvedRateLimit.crowdfundRead.blockDuration,
+    }),
+    stellarRead: Object.freeze({
+      limit: resolvedRateLimit.stellarRead.limit,
+      ttl: resolvedRateLimit.stellarRead.ttl,
+      blockDuration: resolvedRateLimit.stellarRead.blockDuration,
+    }),
+    searchRead: Object.freeze({
+      limit: resolvedRateLimit.searchRead.limit,
+      ttl: resolvedRateLimit.searchRead.ttl,
+      blockDuration: resolvedRateLimit.searchRead.blockDuration,
+    }),
+    analyticsRead: Object.freeze({
+      limit: resolvedRateLimit.analyticsRead.limit,
+      ttl: resolvedRateLimit.analyticsRead.ttl,
+      blockDuration: resolvedRateLimit.analyticsRead.blockDuration,
+    }),
+    friendbotBootstrap: Object.freeze({
+      limit: resolvedRateLimit.friendbotBootstrap.limit,
+      ttl: resolvedRateLimit.friendbotBootstrap.ttl,
+      blockDuration: resolvedRateLimit.friendbotBootstrap.blockDuration,
+    }),
+    exportJob: Object.freeze({
+      limit: resolvedRateLimit.exportJob.limit,
+      ttl: resolvedRateLimit.exportJob.ttl,
+      blockDuration: resolvedRateLimit.exportJob.blockDuration,
+    }),
+    contractSimulation: Object.freeze({
+      limit: resolvedRateLimit.contractSimulation.limit,
+      ttl: resolvedRateLimit.contractSimulation.ttl,
+      blockDuration: resolvedRateLimit.contractSimulation.blockDuration,
+    }),
+  }),
+  botAuth: Object.freeze({
+    botTokens: parsedEnv.BOT_AUTH_BOT_TOKENS,
+    serviceTokens: parsedEnv.BOT_AUTH_SERVICE_TOKENS,
+  }),
+  ipAccess: Object.freeze({
+    allowlist: parsedEnv.IP_ALLOWLIST ?? null,
+    denylist: parsedEnv.IP_DENYLIST ?? null,
   }),
 });
 

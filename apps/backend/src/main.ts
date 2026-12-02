@@ -1,47 +1,52 @@
 import './lib/config';
 import { NestFactory } from '@nestjs/core';
+import { VersioningType } from '@nestjs/common';
 import { AppModule } from './app.module';
-import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
+import { SwaggerModule } from '@nestjs/swagger';
 import { setupApp } from './bootstrap/app.setup';
 import { config } from './lib/config';
+import { createOpenApiDocument } from './openapi/openapi.document';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule, { rawBody: true });
   setupApp(app);
 
-  const swaggerConfig = new DocumentBuilder()
-    .setTitle('LumenPulse API')
-    .setDescription(
-      'Comprehensive API documentation for LumenPulse - A decentralized crypto news aggregator and portfolio management platform built on Stellar blockchain',
-    )
-    .setVersion('1.0')
-    .addBearerAuth(
-      {
-        type: 'http',
-        scheme: 'bearer',
-        bearerFormat: 'JWT',
-        description: 'Enter JWT token',
-      },
-      'JWT-auth',
-    )
-    .addTag('auth', 'Authentication and authorization endpoints')
-    .addTag('users', 'User profile and account management')
-    .addTag('news', 'Crypto news aggregation and sentiment analysis')
-    .addTag('portfolio', 'Portfolio tracking and performance metrics')
-    .addTag('stellar', 'Stellar blockchain integration')
-    .addTag('search', 'Search and discovery endpoints')
-    .addServer('http://localhost:3000', 'Development')
-    .addServer('https://api.lumenpulse.io', 'Production')
-    .build();
+  // Enable graceful shutdown hooks
+  app.enableShutdownHooks();
 
-  const document = SwaggerModule.createDocument(app, swaggerConfig);
+  // URI versioning: /v1/..., /v2/... etc. Defaults to '1' for all controllers.
+  app.enableVersioning({
+    type: VersioningType.URI,
+    defaultVersion: '1',
+  });
+
+  // Same builder as `scripts/generate-openapi.ts`, so the served spec and the
+  // committed openapi.json artifact never diverge.
+  const document = createOpenApiDocument(app);
   SwaggerModule.setup('api/docs', app, document);
 
   const port = config.port;
   await app.listen(port);
 
-  console.log(`Application is running on: http://localhost:${port}`);
-  console.log(`Swagger docs available at: http://localhost:${port}/api/docs`);
+  const network = config.stellar.network.toUpperCase();
+  const env = config.environment;
+  const isMainnet = config.stellar.network === 'mainnet';
+  const facilitiesStatus = isMainnet
+    ? 'DISABLED (PROVABLY UNREACHABLE)'
+    : 'ACTIVE (TESTNET ONLY)';
+
+  console.log(`
+┌──────────────────────────────────────────────────────────────────────────────┐
+│                       LUMENPULSE BACKEND API BOOT                            │
+├──────────────────────────────────────────────────────────────────────────────┤
+│  Active Network:    ${network.padEnd(54)}│
+│  Environment:       ${env.padEnd(54)}│
+│  Port:              ${String(port).padEnd(54)}│
+│  API Version:       v1 (Default URI Versioning)                             │
+│  Test/Demo Routes:  ${facilitiesStatus.padEnd(54)}│
+│  Swagger Docs:      http://localhost:${String(port)}/api/docs${' '.repeat(Math.max(0, 36 - String(port).length))}│
+└──────────────────────────────────────────────────────────────────────────────┘
+`);
 }
 
 void bootstrap();

@@ -1,6 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
-import { HttpService } from '@nestjs/axios';
+import { DataProcessingClient } from '../data-processing/data-processing.client';
 import { ConfigService } from '@nestjs/config';
 import { of, throwError } from 'rxjs';
 import { AxiosResponse } from 'axios';
@@ -10,6 +10,8 @@ import { NewsSentimentService } from './news-sentiment.services';
 import { NewsProviderService } from './news-provider.service';
 import { CacheService } from '../cache/cache.service';
 import { QueryProfilerService } from '../common/profiling/query-profiler.service';
+import { JobLockService } from '../scheduler/job-lock.service';
+import { JobHistoryService } from '../scheduler/job-history.service';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -63,14 +65,14 @@ describe('NewsSentimentService', () => {
   let newsService: jest.Mocked<
     Pick<NewsService, 'findUnscoredArticles' | 'update'>
   >;
-  let httpService: jest.Mocked<Pick<HttpService, 'post'>>;
+  let httpService: jest.Mocked<Pick<DataProcessingClient, 'post'>>;
 
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         NewsSentimentService,
         {
-          provide: HttpService,
+          provide: DataProcessingClient,
           useValue: { post: jest.fn() },
         },
         {
@@ -86,6 +88,22 @@ describe('NewsSentimentService', () => {
             update: jest.fn(),
           },
         },
+        {
+          provide: JobLockService,
+          useValue: {
+            tryAcquire: jest.fn().mockResolvedValue(true),
+            release: jest.fn().mockResolvedValue(undefined),
+          },
+        },
+        {
+          provide: JobHistoryService,
+          useValue: {
+            start: jest.fn().mockResolvedValue({ startedAt: new Date() }),
+            complete: jest.fn().mockResolvedValue(undefined),
+            fail: jest.fn().mockResolvedValue(undefined),
+            markSkipped: jest.fn().mockResolvedValue(undefined),
+          },
+        },
       ],
     }).compile();
 
@@ -95,9 +113,9 @@ describe('NewsSentimentService', () => {
     ) as unknown as jest.Mocked<
       Pick<NewsService, 'findUnscoredArticles' | 'update'>
     >;
-    httpService = module.get<HttpService>(
-      HttpService,
-    ) as unknown as jest.Mocked<Pick<HttpService, 'post'>>;
+    httpService = module.get<DataProcessingClient>(
+      DataProcessingClient,
+    ) as unknown as jest.Mocked<Pick<DataProcessingClient, 'post'>>;
   });
 
   // ── analyzeSentiment ───────────────────────────────────────────────────────
@@ -266,6 +284,22 @@ describe('NewsService - sentiment methods', () => {
         {
           provide: QueryProfilerService,
           useValue: mockQueryProfilerService,
+        },
+        {
+          provide: JobLockService,
+          useValue: {
+            tryAcquire: jest.fn().mockResolvedValue(true),
+            release: jest.fn().mockResolvedValue(undefined),
+          },
+        },
+        {
+          provide: JobHistoryService,
+          useValue: {
+            start: jest.fn().mockResolvedValue({ startedAt: new Date() }),
+            complete: jest.fn().mockResolvedValue(undefined),
+            fail: jest.fn().mockResolvedValue(undefined),
+            markSkipped: jest.fn().mockResolvedValue(undefined),
+          },
         },
       ],
     }).compile();

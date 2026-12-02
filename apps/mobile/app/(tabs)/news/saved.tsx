@@ -43,7 +43,7 @@ export default function SavedNewsScreen() {
           accessibilityRole="button"
           accessibilityLabel={t('news.saved')}
         >
-          <Ionicons name="bookmark" size={20} color="#db74cf" />
+          <Ionicons name="bookmark" size={20} color={colors.accent} />
         </TouchableOpacity>
       </View>
       <Text style={[styles.meta, { color: colors.text }]} accessible>
@@ -57,7 +57,13 @@ export default function SavedNewsScreen() {
       <Stack.Screen options={{ title: t('news.saved') }} />
       {articles.length === 0 ? (
         <View style={styles.emptyContainer} accessible accessibilityLabel="No saved news">
-          <Ionicons name="bookmark-outline" size={64} color={colors.text} style={{ opacity: 0.2 }} accessible />
+          <Ionicons
+            name="bookmark-outline"
+            size={64}
+            color={colors.text}
+            style={{ opacity: 0.2 }}
+            accessible
+          />
           <Text style={[styles.emptyText, { color: colors.text }]} accessible>
             {t('news.no_news')}
           </Text>

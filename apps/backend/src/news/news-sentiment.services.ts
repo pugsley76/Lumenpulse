@@ -1,10 +1,13 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { HttpService } from '@nestjs/axios';
-import { ConfigService } from '@nestjs/config';
+import { DataProcessingClient } from '../data-processing/data-processing.client';
 import { AxiosResponse } from 'axios';
 import { firstValueFrom } from 'rxjs';
 import { NewsService } from './news.service';
 import { Cron, CronExpression } from '@nestjs/schedule';
+import { JobLockService } from '../scheduler/job-lock.service';
+import { JobHistoryService } from '../scheduler/job-history.service';
+
+const SENTIMENT_JOB_NAME = 'news-sentiment-update';
 
 interface SentimentApiResponse {
   sentiment: number;
@@ -15,18 +18,18 @@ export class NewsSentimentService {
   private readonly logger = new Logger(NewsSentimentService.name);
 
   constructor(
-    private readonly httpService: HttpService,
+    private readonly httpService: DataProcessingClient,
     private readonly newsService: NewsService,
-    private readonly configService: ConfigService,
+    private readonly jobLock: JobLockService,
+    private readonly jobHistory: JobHistoryService,
   ) {}
 
   async analyzeSentiment(text: string): Promise<number | null> {
     try {
-      const baseUrl = this.configService.get<string>('PYTHON_SERVICE_URL');
       const response = await firstValueFrom<
         AxiosResponse<SentimentApiResponse>
       >(
-        this.httpService.post<SentimentApiResponse>(`${baseUrl}/analyze`, {
+        this.httpService.post<SentimentApiResponse>('/analyze', {
           text,
         }),
       );
@@ -42,21 +45,48 @@ export class NewsSentimentService {
   async updateMissingSentiments(): Promise<void> {
     this.logger.log('Running sentiment update job...');
 
-    const articlesWithoutSentiment =
-      await this.newsService.findUnscoredArticles();
-
-    for (const article of articlesWithoutSentiment) {
-      const score = await this.analyzeSentiment(article.title);
-
-      if (score !== null) {
-        await this.newsService.update(article.id, { sentimentScore: score });
-      } else {
-        this.logger.warn(`Failed to score article: ${article.id}`);
-      }
+    const acquired = await this.jobLock.tryAcquire(SENTIMENT_JOB_NAME);
+    if (!acquired) {
+      await this.jobHistory.markSkipped(SENTIMENT_JOB_NAME);
+      return;
     }
 
-    this.logger.log(
-      `Sentiment update done. Processed: ${articlesWithoutSentiment.length} articles.`,
-    );
+    const run = await this.jobHistory.start(SENTIMENT_JOB_NAME);
+    let scored = 0;
+    let failed = 0;
+
+    try {
+      const articlesWithoutSentiment =
+        await this.newsService.findUnscoredArticles();
+
+      for (const article of articlesWithoutSentiment) {
+        const score = await this.analyzeSentiment(article.title);
+
+        if (score !== null) {
+          await this.newsService.update(article.id, { sentimentScore: score });
+          scored++;
+        } else {
+          this.logger.warn(`Failed to score article: ${article.id}`);
+          failed++;
+        }
+      }
+
+      await this.jobHistory.complete(run, {
+        processed: articlesWithoutSentiment.length,
+        scored,
+        failed,
+      });
+
+      this.logger.log(
+        `Sentiment update done. Processed: ${articlesWithoutSentiment.length} articles.`,
+      );
+    } catch (err) {
+      await this.jobHistory.fail(run, err);
+      this.logger.error(
+        `Sentiment update job failed: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    } finally {
+      await this.jobLock.release(SENTIMENT_JOB_NAME);
+    }
   }
 }

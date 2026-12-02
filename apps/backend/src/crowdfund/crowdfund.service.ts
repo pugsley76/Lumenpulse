@@ -71,7 +71,9 @@ export class CrowdfundService {
       name: dto.name,
       description: dto.description,
       bannerUrl: dto.bannerUrl,
-      targetAmount: BigInt(Math.round(parseFloat(dto.targetAmount) * Number(STROOP))),
+      targetAmount: BigInt(
+        Math.round(parseFloat(dto.targetAmount) * Number(STROOP)),
+      ),
       tokenAddress: dto.tokenAddress,
       contractAddress: dto.contractAddress,
       totalDeposited: 0n,
@@ -121,7 +123,9 @@ export class CrowdfundService {
     // Auto-complete if target reached
     if (project.totalDeposited >= project.targetAmount) {
       project.onChainStatus = OnChainStatus.COMPLETED;
-      this.logger.log(`Project ${project.id} reached funding goal — marked COMPLETED`);
+      this.logger.log(
+        `Project ${project.id} reached funding goal — marked COMPLETED`,
+      );
     }
 
     this.logger.log(
@@ -133,6 +137,79 @@ export class CrowdfundService {
       status: 'SUCCESS',
       ledger: Math.floor(Math.random() * 1_000_000) + 50_000_000,
     };
+  }
+
+  bootstrapDemoData(): { projectIds: number[] } {
+    const demoProjects: CreateProjectDto[] = [
+      {
+        owner: 'GB5PY6YQF3OZ2IRPII7G3XVG6UJZYE5MVYC2EQNHW4KSYSSFYH7Y7QK3',
+        name: 'Testnet Accelerator Grant',
+        description:
+          'A sample project to demonstrate grant funding workflows on testnet.',
+        targetAmount: '20000',
+        tokenAddress:
+          'CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC',
+        contractAddress:
+          'CA6FLKVQZFWURX3P2G7W4D6A4WKE2N4ACWXL6DL5S5Z2JHVV7K72DT2J',
+        roadmap: [
+          {
+            title: 'Launch grant portal',
+            description: 'Open the testnet portal for grant submissions.',
+            targetDate: '2026-07-01',
+          },
+          {
+            title: 'Review proposals',
+            description: 'Evaluate first round of grant applications.',
+            targetDate: '2026-08-01',
+          },
+        ],
+      },
+      {
+        owner: 'GC3RZOB25UVDYLK6B2ZHG2ZGFA25ZV3XCYKZMIKQWRIHJCBBHTC4J6AM',
+        name: 'Stellar UX Workshop',
+        description:
+          'An event-focused project to build onboarding flows for developer communities.',
+        targetAmount: '15000',
+        tokenAddress:
+          'CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC',
+        contractAddress:
+          'CCBM7YWZL3AG7F4S4TA7Q3X6UET7HJE26F2EQNOYGSZTVCDBZODHTVCD',
+        roadmap: [
+          {
+            title: 'Finalize workshop curriculum',
+            description:
+              'Create learner-friendly content for Stellar onboarding.',
+            targetDate: '2026-07-15',
+          },
+          {
+            title: 'Host live demo sessions',
+            description: 'Run workshops for testnet users and contributors.',
+            targetDate: '2026-08-15',
+          },
+        ],
+      },
+      {
+        owner: 'GDQJUTQYK2MQX2VGDR2FYWLIYAQIEGXTQVTFEMGH3PRXC7XMGZ3TQKQ',
+        name: 'Mobile App Onboarding',
+        description:
+          'A proof-of-concept mobile onboarding experience for testnet contributors.',
+        targetAmount: '12000',
+        tokenAddress:
+          'CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC',
+        contractAddress:
+          'CDRP4QZJFJDUGBMN35GGRQBIZSGD3CQZIJFM4CLHZLGQDGZQ3JKWFPQ',
+      },
+    ];
+
+    const projectIds = demoProjects.map(
+      (project) => this.createProject(project).id,
+    );
+
+    this.logger.log(
+      `Bootstrapped ${projectIds.length} demo projects: ${projectIds.join(', ')}`,
+    );
+
+    return { projectIds };
   }
 
   getContributors(projectId: number): ContributorDto[] {
@@ -156,7 +233,10 @@ export class CrowdfundService {
     return { balance: this.fromStroops(balance) };
   }
 
-  getMyContributions(projectId: number, publicKey: string): ContributionRecordDto[] {
+  getMyContributions(
+    projectId: number,
+    publicKey: string,
+  ): ContributionRecordDto[] {
     const project = this.findOrThrow(projectId);
     const entries = project.contributions.get(publicKey) ?? [];
 
@@ -217,8 +297,10 @@ export class CrowdfundService {
         description:
           'A community-governed fund to support open-source Stellar ecosystem tooling and developer education.',
         targetAmount: '50000',
-        tokenAddress: 'CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC',
-        contractAddress: 'CABL2E2NKLCQIRSF6BXVB4NLSDBNJ2QBFVGXNLGBMZFDWRQKQ7MWDKD',
+        tokenAddress:
+          'CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC',
+        contractAddress:
+          'CABL2E2NKLCQIRSF6BXVB4NLSDBNJ2QBFVGXNLGBMZFDWRQKQ7MWDKD',
         roadmap: [
           {
             title: 'Launch fundraiser',
@@ -227,7 +309,8 @@ export class CrowdfundService {
           },
           {
             title: 'Distribute first tranche',
-            description: 'Allocate 50% of funds to approved grant applications.',
+            description:
+              'Allocate 50% of funds to approved grant applications.',
             targetDate: '2026-06-01',
           },
         ],
@@ -238,12 +321,15 @@ export class CrowdfundService {
         description:
           'Building a cross-chain bridge between Stellar and EVM networks with a mobile-first UX.',
         targetAmount: '25000',
-        tokenAddress: 'CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC',
-        contractAddress: 'CBSXTJCDVNR4QSUVVNRPUOMXZUWUBEYZQQKDXIYWF2FNXLBOPSTXGAGK',
+        tokenAddress:
+          'CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC',
+        contractAddress:
+          'CBSXTJCDVNR4QSUVVNRPUOMXZUWUBEYZQQKDXIYWF2FNXLBOPSTXGAGK',
         roadmap: [
           {
             title: 'Testnet prototype',
-            description: 'Working bridge on Testnet with basic swap functionality.',
+            description:
+              'Working bridge on Testnet with basic swap functionality.',
             targetDate: '2026-04-15',
           },
           {
@@ -264,8 +350,10 @@ export class CrowdfundService {
         description:
           'Providing micro-grants up to $500 to African developers building on Stellar.',
         targetAmount: '10000',
-        tokenAddress: 'CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC',
-        contractAddress: 'CDRP4QZJFJDUGBMN35GGRQBIZSGD3CQZIJFM4CLHZLGQDGZQ3JKWFPQ',
+        tokenAddress:
+          'CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC',
+        contractAddress:
+          'CDRP4QZJFJDUGBMN35GGRQBIZSGD3CQZIJFM4CLHZLGQDGZQ3JKWFPQ',
       },
     ];
 
@@ -276,8 +364,14 @@ export class CrowdfundService {
 
       // Add a few synthetic contributions
       const synthetic = [
-        { pk: 'GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN', amt: '500' },
-        { pk: 'GBYD6MQZFKGTX4XFNXMZPTBOHSXMCURJJR7JTXRLDTZBQ7IJQFZUWEJ', amt: '1200' },
+        {
+          pk: 'GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN',
+          amt: '500',
+        },
+        {
+          pk: 'GBYD6MQZFKGTX4XFNXMZPTBOHSXMCURJJR7JTXRLDTZBQ7IJQFZUWEJ',
+          amt: '1200',
+        },
       ];
 
       for (const c of synthetic) {
@@ -285,7 +379,9 @@ export class CrowdfundService {
         const entries = record.contributions.get(c.pk) ?? [];
         entries.push({
           amount,
-          timestamp: new Date(Date.now() - Math.random() * 7 * 24 * 60 * 60 * 1000),
+          timestamp: new Date(
+            Date.now() - Math.random() * 7 * 24 * 60 * 60 * 1000,
+          ),
           transactionHash: `0x${randomUUID().replace(/-/g, '')}`,
         });
         record.contributions.set(c.pk, entries);

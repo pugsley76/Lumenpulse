@@ -1,6 +1,7 @@
 import { Controller, Get, HttpCode, HttpStatus, Query } from '@nestjs/common';
 import { ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { SearchService } from './search.service';
+import { RateLimitPolicy } from '../common/rate-limit/rate-limit.config';
 import {
   ProjectSearchQueryDto,
   ProjectSearchResponseDto,
@@ -11,9 +12,14 @@ import {
   EcosystemSearchQueryDto,
   EcosystemSearchResponseDto,
 } from './dto/ecosystem-search.dto';
+import {
+  EntityLinkingQueryDto,
+  EntityLinkingResponseDto,
+} from './dto/entity-linking.dto';
 
 @ApiTags('search')
 @Controller('search')
+@RateLimitPolicy('searchRead')
 export class SearchController {
   constructor(private readonly searchService: SearchService) {}
 
@@ -29,7 +35,9 @@ export class SearchController {
     description: 'Project search results',
     type: ProjectSearchResponseDto,
   })
-  searchProjects(@Query() query: ProjectSearchQueryDto): ProjectSearchResponseDto {
+  searchProjects(
+    @Query() query: ProjectSearchQueryDto,
+  ): ProjectSearchResponseDto {
     return this.searchService.searchProjects(query);
   }
 
@@ -68,5 +76,22 @@ export class SearchController {
   ): Promise<EcosystemSearchResponseDto> {
     return this.searchService.searchEcosystemEntities(query);
   }
-}
 
+  @Get('entity-links')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Link extracted mentions to known entities',
+    description:
+      'Links mentions in free text to known projects, Stellar assets, and ecosystem entries.',
+  })
+  @ApiResponse({
+    status: 200,
+    description: 'Linked entities resolved from the input text',
+    type: EntityLinkingResponseDto,
+  })
+  async linkEntities(
+    @Query() query: EntityLinkingQueryDto,
+  ): Promise<EntityLinkingResponseDto> {
+    return this.searchService.linkEntities(query);
+  }
+}

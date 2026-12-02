@@ -13,7 +13,10 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useAuth } from '../../contexts/AuthContext';
+import { useEnvironment } from '../../contexts/EnvironmentContext';
 import { useLocalization } from '../../src/context';
+import { config, AppEnvironment } from '../../lib/config';
+import { isCatalogueEnabled } from '../../lib/component-catalogue';
 import {
   authenticateBiometricPrompt,
   getBiometricLockEnabled,
@@ -21,6 +24,7 @@ import {
   isBiometricLockSupported,
   setBiometricLockEnabled,
 } from '../../lib/biometric-lock';
+import { useReviewerAccess } from '../../lib/use-reviewer-access';
 
 const THEME_OPTIONS: { label: string; value: 'system' | 'light' | 'dark'; icon: string }[] = [
   { label: 'System', value: 'system', icon: 'phone-portrait-outline' },
@@ -30,15 +34,17 @@ const THEME_OPTIONS: { label: string; value: 'system' | 'light' | 'dark'; icon: 
 
 export default function SettingsScreen() {
   const { logout, isAuthenticated } = useAuth();
-  const { colors, setThemeMode, resolvedMode } = useLocalization();
+  const { colors, setThemeMode, themeMode } = useLocalization();
   const { t } = useLocalization();
+  const { environment, environmentConfig, setEnvironment, isMainnetConfigured } = useEnvironment();
   const router = useRouter();
+  const { isReviewer } = useReviewerAccess();
   const [biometricEnabled, setBiometricEnabled] = useState(false);
   const [biometricLoading, setBiometricLoading] = useState(true);
   const [biometricSaving, setBiometricSaving] = useState(false);
 
-  const appVersion = '1.0.0';
-  const appEnv = 'development';
+  const appVersion = config.app.version;
+  const appEnv = config.app.variant;
 
   useEffect(() => {
     const loadBiometricPreference = async () => {
@@ -84,7 +90,9 @@ export default function SettingsScreen() {
           return;
         }
 
-        const result = await authenticateBiometricPrompt(t('settings.biometric_lock.confirm_biometric'));
+        const result = await authenticateBiometricPrompt(
+          t('settings.biometric_lock.confirm_biometric'),
+        );
         if (!result.success) return;
       }
 
@@ -103,6 +111,44 @@ export default function SettingsScreen() {
 
   const handleThemeChange = (value: 'system' | 'light' | 'dark') => {
     setThemeMode(value);
+  };
+
+  const handleEnvironmentChange = async (value: AppEnvironment) => {
+    if (value === environment) return;
+
+    if (value === 'mainnet' && !isMainnetConfigured) {
+      Alert.alert(
+        t('settings.network.mainnet_unavailable'),
+        t('settings.network.mainnet_unavailable_message'),
+      );
+      return;
+    }
+
+    // For mainnet, require explicit confirmation due to the critical nature
+    // of switching to production network with real funds
+    if (value === 'mainnet') {
+      Alert.alert(
+        t('settings.network.mainnet_confirmation_title'),
+        t('settings.network.mainnet_confirmation_message'),
+        [
+          {
+            text: t('common.cancel'),
+            style: 'cancel',
+          },
+          {
+            text: t('settings.network.mainnet_confirmation_confirm'),
+            onPress: async () => {
+              await setEnvironment(value);
+            },
+            style: 'destructive',
+          },
+        ],
+      );
+      return;
+    }
+
+    // Testnet switch doesn't require confirmation
+    await setEnvironment(value);
   };
 
   return (
@@ -127,6 +173,32 @@ export default function SettingsScreen() {
           <TouchableOpacity
             style={styles.navRow}
             activeOpacity={0.75}
+            onPress={() => router.push('/contributor/profile')}
+            accessibilityRole="link"
+            accessibilityLabel={t('settings.contributor_profile.title')}
+            accessibilityHint={t('settings.contributor_profile.description')}
+          >
+            <View style={styles.navRowCopy}>
+              <View style={[styles.navIconShell, { backgroundColor: colors.card }]}>
+                <Ionicons name="person-circle-outline" size={20} color={colors.accent} />
+              </View>
+              <View style={styles.navTextWrap}>
+                <Text style={[styles.navTitle, { color: colors.text }]} accessible>
+                  {t('settings.contributor_profile.title')}
+                </Text>
+                <Text style={[styles.navDescription, { color: colors.textSecondary }]} accessible>
+                  {t('settings.contributor_profile.description')}
+                </Text>
+              </View>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color={colors.textSecondary} />
+          </TouchableOpacity>
+
+          <View style={[styles.divider, { backgroundColor: colors.border }]} />
+
+          <TouchableOpacity
+            style={styles.navRow}
+            activeOpacity={0.75}
             onPress={() => router.push('/settings/manage-accounts')}
             accessibilityRole="link"
             accessibilityLabel={t('settings.manage_accounts.title')}
@@ -142,6 +214,32 @@ export default function SettingsScreen() {
                 </Text>
                 <Text style={[styles.navDescription, { color: colors.textSecondary }]} accessible>
                   {t('settings.manage_accounts.description')}
+                </Text>
+              </View>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color={colors.textSecondary} />
+          </TouchableOpacity>
+
+          <View style={[styles.divider, { backgroundColor: colors.border }]} />
+
+          <TouchableOpacity
+            style={styles.navRow}
+            activeOpacity={0.75}
+            onPress={() => router.push('/settings/sessions')}
+            accessibilityRole="link"
+            accessibilityLabel={t('settings.sessions.title')}
+            accessibilityHint={t('settings.sessions.description')}
+          >
+            <View style={styles.navRowCopy}>
+              <View style={[styles.navIconShell, { backgroundColor: colors.card }]}>
+                <Ionicons name="phone-portrait-outline" size={18} color={colors.accent} />
+              </View>
+              <View style={styles.navTextWrap}>
+                <Text style={[styles.navTitle, { color: colors.text }]} accessible>
+                  {t('settings.sessions.title')}
+                </Text>
+                <Text style={[styles.navDescription, { color: colors.textSecondary }]} accessible>
+                  {t('settings.sessions.description')}
                 </Text>
               </View>
             </View>
@@ -176,6 +274,99 @@ export default function SettingsScreen() {
 
           <View style={[styles.divider, { backgroundColor: colors.border }]} />
 
+          <TouchableOpacity
+            style={styles.navRow}
+            activeOpacity={0.75}
+            onPress={() => router.push('/settings/data-privacy')}
+            accessibilityRole="link"
+            accessibilityLabel={t('settings.data_privacy.title')}
+            accessibilityHint={t('settings.data_privacy.description')}
+          >
+            <View style={styles.navRowCopy}>
+              <View style={[styles.navIconShell, { backgroundColor: colors.card }]}>
+                <Ionicons name="shield-outline" size={18} color={colors.accent} />
+              </View>
+              <View style={styles.navTextWrap}>
+                <Text style={[styles.navTitle, { color: colors.text }]} accessible>
+                  {t('settings.data_privacy.title')}
+                </Text>
+                <Text style={[styles.navDescription, { color: colors.textSecondary }]} accessible>
+                  {t('settings.data_privacy.description')}
+                </Text>
+              </View>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color={colors.textSecondary} />
+          </TouchableOpacity>
+
+          <View style={[styles.divider, { backgroundColor: colors.border }]} />
+
+          {isReviewer ? (
+            <>
+              <TouchableOpacity
+                testID="settings-moderation-nav"
+                style={styles.navRow}
+                activeOpacity={0.75}
+                onPress={() => router.push('/moderation')}
+                accessibilityRole="link"
+                accessibilityLabel={t('moderation.settings_title')}
+                accessibilityHint={t('moderation.settings_description')}
+              >
+                <View style={styles.navRowCopy}>
+                  <View style={[styles.navIconShell, { backgroundColor: colors.card }]}>
+                    <Ionicons name="shield-checkmark-outline" size={18} color={colors.accent} />
+                  </View>
+                  <View style={styles.navTextWrap}>
+                    <Text style={[styles.navTitle, { color: colors.text }]} accessible>
+                      {t('moderation.settings_title')}
+                    </Text>
+                    <Text
+                      style={[styles.navDescription, { color: colors.textSecondary }]}
+                      accessible
+                    >
+                      {t('moderation.settings_description')}
+                    </Text>
+                  </View>
+                </View>
+                <Ionicons name="chevron-forward" size={18} color={colors.textSecondary} />
+              </TouchableOpacity>
+
+              <View style={[styles.divider, { backgroundColor: colors.border }]} />
+            </>
+          ) : null}
+
+          <TouchableOpacity
+            testID="settings-data-exports-nav"
+            style={styles.navRow}
+            activeOpacity={0.75}
+            onPress={() => router.push('/settings/exports')}
+            accessibilityRole="link"
+            accessibilityLabel={t('settings.exports.title', 'Data Exports')}
+            accessibilityHint={t(
+              'settings.exports.description',
+              'Request and download your transaction and portfolio history',
+            )}
+          >
+            <View style={styles.navRowCopy}>
+              <View style={[styles.navIconShell, { backgroundColor: colors.card }]}>
+                <Ionicons name="cloud-download-outline" size={18} color={colors.accent} />
+              </View>
+              <View style={styles.navTextWrap}>
+                <Text style={[styles.navTitle, { color: colors.text }]} accessible>
+                  {t('settings.exports.title', 'Data Exports')}
+                </Text>
+                <Text style={[styles.navDescription, { color: colors.textSecondary }]} accessible>
+                  {t(
+                    'settings.exports.description',
+                    'Request and download your transaction and portfolio history',
+                  )}
+                </Text>
+              </View>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color={colors.textSecondary} />
+          </TouchableOpacity>
+
+          <View style={[styles.divider, { backgroundColor: colors.border }]} />
+
           <View style={styles.preferenceRow}>
             <View style={styles.navRowCopy}>
               <View style={[styles.navIconShell, { backgroundColor: colors.card }]}>
@@ -198,12 +389,92 @@ export default function SettingsScreen() {
                 value={biometricEnabled}
                 onValueChange={handleBiometricToggle}
                 trackColor={{ false: colors.cardBorder, true: colors.accent }}
-                thumbColor="#ffffff"
+                thumbColor={colors.switchThumb}
                 accessibilityLabel={t('settings.biometric_lock.enable')}
                 accessibilityRole="switch"
               />
             )}
           </View>
+        </View>
+
+        <View
+          style={[styles.section, { backgroundColor: colors.surface, borderColor: colors.border }]}
+          accessible
+          accessibilityLabel={t('settings.network.title')}
+        >
+          <View style={styles.sectionHeader}>
+            <Ionicons name="git-network-outline" size={20} color={colors.accent} />
+            <Text style={[styles.sectionTitle, { color: colors.text }]} accessible>
+              {t('settings.network.title')}
+            </Text>
+          </View>
+
+          <View style={styles.environmentRow}>
+            {(['testnet', 'mainnet'] as AppEnvironment[]).map((option) => {
+              const isActive = environment === option;
+              const disabled = option === 'mainnet' && !isMainnetConfigured;
+              return (
+                <TouchableOpacity
+                  key={option}
+                  style={[
+                    styles.environmentOption,
+                    {
+                      backgroundColor: isActive ? colors.accent : colors.card,
+                      borderColor: isActive ? colors.accent : colors.cardBorder,
+                      opacity: disabled ? 0.5 : 1,
+                    },
+                  ]}
+                  onPress={() => handleEnvironmentChange(option)}
+                  activeOpacity={0.7}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: isActive, disabled }}
+                  accessibilityLabel={
+                    option === 'testnet'
+                      ? t('settings.network.testnet')
+                      : t('settings.network.mainnet')
+                  }
+                >
+                  <Ionicons
+                    name={option === 'testnet' ? 'flask-outline' : 'planet-outline'}
+                    size={18}
+                    color={isActive ? colors.onAccent : colors.textSecondary}
+                  />
+                  <Text
+                    style={[styles.environmentLabel, { color: isActive ? colors.onAccent : colors.text }]}
+                    accessible
+                  >
+                    {option === 'testnet'
+                      ? t('settings.network.testnet')
+                      : t('settings.network.mainnet')}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+
+          <View style={[styles.divider, { backgroundColor: colors.border }]} />
+
+          <View style={styles.infoRow}>
+            <Text style={[styles.infoLabel, { color: colors.textSecondary }]} accessible>
+              {t('settings.network.active')}
+            </Text>
+            <View
+              style={[
+                styles.envBadge,
+                { backgroundColor: colors.card, borderColor: colors.cardBorder },
+              ]}
+              accessible
+              accessibilityLabel={`${t('settings.network.active')}: ${environmentConfig.label}`}
+            >
+              <Text style={[styles.envBadgeText, { color: colors.accent }]}>
+                {environmentConfig.label}
+              </Text>
+            </View>
+          </View>
+
+          <Text style={[styles.endpointText, { color: colors.textSecondary }]} numberOfLines={1}>
+            {environmentConfig.apiBaseUrl || t('settings.network.endpoint_not_configured')}
+          </Text>
         </View>
 
         <View
@@ -220,7 +491,7 @@ export default function SettingsScreen() {
 
           <View style={styles.themeRow}>
             {THEME_OPTIONS.map((opt) => {
-              const isActive = resolvedMode === opt.value;
+              const isActive = themeMode === opt.value;
               return (
                 <TouchableOpacity
                   key={opt.value}
@@ -240,9 +511,12 @@ export default function SettingsScreen() {
                   <Ionicons
                     name={opt.icon as any}
                     size={20}
-                    color={isActive ? '#ffffff' : colors.textSecondary}
+                    color={isActive ? colors.onAccent : colors.textSecondary}
                   />
-                  <Text style={[styles.themeLabel, { color: isActive ? '#ffffff' : colors.text }]} accessible>
+                  <Text
+                    style={[styles.themeLabel, { color: isActive ? colors.onAccent : colors.text }]}
+                    accessible
+                  >
                     {opt.label}
                   </Text>
                 </TouchableOpacity>
@@ -279,11 +553,16 @@ export default function SettingsScreen() {
               {t('settings.environment')}
             </Text>
             <View
-              style={[styles.envBadge, { backgroundColor: colors.card, borderColor: colors.cardBorder }]}
+              style={[
+                styles.envBadge,
+                { backgroundColor: colors.card, borderColor: colors.cardBorder },
+              ]}
               accessible
             >
               <Text style={[styles.envBadgeText, { color: colors.accent }]}>
-                {appEnv === 'production' ? t('settings.environment_production') : t('settings.environment_contributor')}
+                {appEnv === 'production'
+                  ? t('settings.environment_production')
+                  : t('settings.environment_contributor')}
               </Text>
             </View>
           </View>
@@ -298,6 +577,65 @@ export default function SettingsScreen() {
               Lumenpulse Mobile
             </Text>
           </View>
+
+          <View style={[styles.divider, { backgroundColor: colors.border }]} />
+
+          <TouchableOpacity
+            style={styles.navRow}
+            activeOpacity={0.75}
+            onPress={() => router.push('/settings/status')}
+            accessibilityRole="link"
+            accessibilityLabel={t('settings.status_info.title')}
+            accessibilityHint={t('settings.status_info.description')}
+          >
+            <View style={styles.navRowCopy}>
+              <View style={[styles.navIconShell, { backgroundColor: colors.card }]}>
+                <Ionicons name="shield-checkmark-outline" size={18} color={colors.accent} />
+              </View>
+              <View style={styles.navTextWrap}>
+                <Text style={[styles.navTitle, { color: colors.text }]} accessible>
+                  {t('settings.status_info.title')}
+                </Text>
+                <Text style={[styles.navDescription, { color: colors.textSecondary }]} accessible>
+                  {t('settings.status_info.description')}
+                </Text>
+              </View>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color={colors.textSecondary} />
+          </TouchableOpacity>
+
+          {isCatalogueEnabled() && (
+            <>
+              <View style={[styles.divider, { backgroundColor: colors.border }]} />
+
+              <TouchableOpacity
+                style={styles.navRow}
+                activeOpacity={0.75}
+                onPress={() => router.push('/dev/catalogue')}
+                accessibilityRole="link"
+                accessibilityLabel="Component catalogue"
+                accessibilityHint="Shared components in each of their states, development builds only"
+              >
+                <View style={styles.navRowCopy}>
+                  <View style={[styles.navIconShell, { backgroundColor: colors.card }]}>
+                    <Ionicons name="grid-outline" size={18} color={colors.accent} />
+                  </View>
+                  <View style={styles.navTextWrap}>
+                    <Text style={[styles.navTitle, { color: colors.text }]} accessible>
+                      Component catalogue
+                    </Text>
+                    <Text
+                      style={[styles.navDescription, { color: colors.textSecondary }]}
+                      accessible
+                    >
+                      Shared components in each of their states (development builds only)
+                    </Text>
+                  </View>
+                </View>
+                <Ionicons name="chevron-forward" size={18} color={colors.textSecondary} />
+              </TouchableOpacity>
+            </>
+          )}
         </View>
 
         {isAuthenticated && (
@@ -309,8 +647,10 @@ export default function SettingsScreen() {
             accessibilityLabel={t('settings.logout')}
             accessibilityHint="Sign out of your account"
           >
-            <Ionicons name="log-out-outline" size={20} color="#ffffff" style={{ marginRight: 8 }} />
-            <Text style={styles.logoutButtonText} accessible>{t('settings.logout')}</Text>
+            <Ionicons name="log-out-outline" size={20} color={colors.onStatus} style={{ marginRight: 8 }} />
+            <Text style={[styles.logoutButtonText, { color: colors.onStatus }]} accessible>
+              {t('settings.logout')}
+            </Text>
           </TouchableOpacity>
         )}
       </ScrollView>
@@ -394,6 +734,25 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: 10,
   },
+  environmentRow: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  environmentOption: {
+    flex: 1,
+    minHeight: 48,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 10,
+    borderRadius: 8,
+    borderWidth: 1,
+    gap: 6,
+  },
+  environmentLabel: {
+    fontSize: 13,
+    fontWeight: '700',
+  },
   themeOption: {
     flex: 1,
     alignItems: 'center',
@@ -419,6 +778,10 @@ const styles = StyleSheet.create({
   infoValue: {
     fontSize: 15,
     fontWeight: '500',
+  },
+  endpointText: {
+    fontSize: 12,
+    lineHeight: 16,
   },
   divider: {
     height: StyleSheet.hairlineWidth,
@@ -447,7 +810,6 @@ const styles = StyleSheet.create({
     elevation: 5,
   },
   logoutButtonText: {
-    color: '#ffffff',
     fontSize: 18,
     fontWeight: '600',
   },

@@ -12,9 +12,10 @@ import {
   ActivityIndicator,
   StatusBar,
 } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useAuth } from '../../contexts/AuthContext';
 import { useLocalization } from '../../src/context';
+import { sanitizeRedirectPath } from '../../lib/deep-links';
 
 const LoginScreen = () => {
   const { colors, resolvedMode } = useLocalization();
@@ -24,6 +25,11 @@ const LoginScreen = () => {
   const [loading, setLoading] = useState(false);
   const router = useRouter();
   const { login } = useAuth();
+  // Deep-link continuation (issue #1410): when a notification tap lands here
+  // because the target requires auth, `?redirect=` carries the original
+  // destination; we continue to it after a successful login.
+  const { redirect } = useLocalSearchParams<{ redirect?: string }>();
+  const continueTo = sanitizeRedirectPath(redirect) ?? '/';
 
   const validateInputs = () => {
     if (!email.trim()) {
@@ -58,7 +64,7 @@ const LoginScreen = () => {
     setLoading(true);
     try {
       await login(email, password);
-      router.replace('/');
+      router.replace(continueTo as any);
     } catch (error: any) {
       console.error('Login error:', error);
       Alert.alert(
@@ -79,7 +85,11 @@ const LoginScreen = () => {
       <StatusBar barStyle={resolvedMode === 'dark' ? 'light-content' : 'dark-content'} />
       <ScrollView contentContainerStyle={styles.scrollContainer} bounces={false}>
         <View style={styles.content}>
-          <Text style={[styles.title, { color: colors.text }]} accessible accessibilityRole="header">
+          <Text
+            style={[styles.title, { color: colors.text }]}
+            accessible
+            accessibilityRole="header"
+          >
             {t('auth.login.title')}
           </Text>
           <Text style={[styles.subtitle, { color: colors.accent }]} accessible>
@@ -102,6 +112,7 @@ const LoginScreen = () => {
                 ]}
                 value={email}
                 onChangeText={setEmail}
+                testID="login-email-input"
                 placeholder={t('auth.login.email_placeholder')}
                 placeholderTextColor={colors.textSecondary}
                 keyboardType="email-address"
@@ -130,6 +141,7 @@ const LoginScreen = () => {
                 ]}
                 value={password}
                 onChangeText={setPassword}
+                testID="login-password-input"
                 placeholder={t('auth.login.password_placeholder')}
                 placeholderTextColor={colors.textSecondary}
                 secureTextEntry
@@ -146,19 +158,26 @@ const LoginScreen = () => {
               style={[
                 styles.button,
                 { backgroundColor: colors.accent, shadowColor: colors.accent },
-                loading && styles.disabledButton,
+                loading && { backgroundColor: colors.accentSecondary },
               ]}
               onPress={handleLogin}
               disabled={loading}
+              testID="login-submit-button"
               accessibilityRole="button"
               accessibilityState={{ disabled: loading }}
               accessibilityLabel={t('auth.login.sign_in_button')}
               accessibilityHint={t('auth.login.sign_in_button')}
             >
               {loading ? (
-                <ActivityIndicator color="#ffffff" accessible accessibilityLabel={t('common.loading')} />
+                <ActivityIndicator
+                  color={colors.onAccent}
+                  accessible
+                  accessibilityLabel={t('common.loading')}
+                />
               ) : (
-                <Text style={styles.buttonText} accessible>{t('auth.login.sign_in_button')}</Text>
+                <Text style={[styles.buttonText, { color: colors.onAccent }]} accessible>
+                  {t('auth.login.sign_in_button')}
+                </Text>
               )}
             </TouchableOpacity>
 
@@ -179,7 +198,10 @@ const LoginScreen = () => {
               accessibilityRole="button"
               accessibilityLabel={t('auth.login.bypass_login')}
             >
-              <Text style={[styles.linkText, { color: colors.textSecondary, fontSize: 14 }]} accessible>
+              <Text
+                style={[styles.linkText, { color: colors.textSecondary, fontSize: 14 }]}
+                accessible
+              >
                 (Debug){' '}
                 <Text style={{ color: colors.accent, fontWeight: 'bold' }}>
                   {t('auth.login.bypass_login')}
@@ -193,130 +215,9 @@ const LoginScreen = () => {
   );
 };
 
-  const handleLogin = async () => {
-    if (!validateInputs()) {
-      return;
-    }
-
-    setLoading(true);
-    try {
-      await login(email, password);
-      // Navigate back to home after successful login
-      router.replace('/'); // Go back to the main tab navigator
-    } catch (error: any) {
-      console.error('Login error:', error);
-      Alert.alert(
-        'Login Failed',
-        error.message || 'An error occurred during login. Please try again.',
-      );
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  return (
-    <KeyboardAvoidingView
-      style={[styles.container, { backgroundColor: colors.background }]}
-      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-    >
-      <StatusBar barStyle={resolvedMode === 'dark' ? 'light-content' : 'dark-content'} />
-      <ScrollView contentContainerStyle={styles.scrollContainer} bounces={false}>
-        <View style={styles.content}>
-          <Text style={[styles.title, { color: colors.text }]}>Welcome Back</Text>
-          <Text style={[styles.subtitle, { color: colors.accent }]}>Sign in to your account</Text>
-
-          <View style={styles.form}>
-            <View style={styles.inputContainer}>
-              <Text style={[styles.label, { color: colors.text }]}>Email</Text>
-              <TextInput
-                style={[
-                  styles.input,
-                  {
-                    backgroundColor: colors.surface,
-                    color: colors.text,
-                    borderColor: `${colors.accent}33`,
-                  },
-                ]}
-                value={email}
-                onChangeText={setEmail}
-                placeholder="Enter your email"
-                placeholderTextColor={colors.textSecondary}
-                keyboardType="email-address"
-                autoCapitalize="none"
-                autoCorrect={false}
-                textContentType="emailAddress"
-              />
-            </View>
-
-            <View style={styles.inputContainer}>
-              <Text style={[styles.label, { color: colors.text }]}>Password</Text>
-              <TextInput
-                style={[
-                  styles.input,
-                  {
-                    backgroundColor: colors.surface,
-                    color: colors.text,
-                    borderColor: `${colors.accent}33`,
-                  },
-                ]}
-                value={password}
-                onChangeText={setPassword}
-                placeholder="Enter your password"
-                placeholderTextColor={colors.textSecondary}
-                secureTextEntry
-                autoCapitalize="none"
-                textContentType="password"
-              />
-            </View>
-
-            <TouchableOpacity
-              style={[
-                styles.button,
-                { backgroundColor: colors.accent, shadowColor: colors.accent },
-                loading && styles.disabledButton,
-              ]}
-              onPress={handleLogin}
-              disabled={loading}
-            >
-              {loading ? (
-                <ActivityIndicator color="#ffffff" />
-              ) : (
-                <Text style={styles.buttonText}>Sign In</Text>
-              )}
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={styles.linkButton}
-              onPress={() => router.push('/auth/register')}
-            >
-              <Text style={[styles.linkText, { color: colors.textSecondary }]}>
-                Don&apos;t have an account?{' '}
-                <Text style={[styles.linkHighlight, { color: colors.accent }]}>Sign Up</Text>
-              </Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={[styles.linkButton, { marginTop: 20 }]}
-              onPress={() => router.replace('/(tabs)')}
-            >
-              <Text style={[styles.linkText, { color: colors.textSecondary, fontSize: 14 }]}>
-                (Debug){' '}
-                <Text style={{ color: colors.accent, fontWeight: 'bold' }}>
-                  Bypass Login to Dashboard
-                </Text>
-              </Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-      </ScrollView>
-    </KeyboardAvoidingView>
-  );
-};
-
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#0a0a0a',
   },
   scrollContainer: {
     flexGrow: 1,
@@ -331,13 +232,11 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 32,
     fontWeight: '800',
-    color: '#ffffff',
     textAlign: 'center',
     marginBottom: 8,
   },
   subtitle: {
     fontSize: 16,
-    color: '#db74cf',
     textAlign: 'center',
     marginBottom: 40,
     fontWeight: '500',
@@ -349,38 +248,28 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   label: {
-    color: '#ffffff',
     fontSize: 16,
     fontWeight: '600',
   },
   input: {
     height: 56,
-    backgroundColor: 'rgba(255, 255, 255, 0.05)',
     borderRadius: 16,
     paddingHorizontal: 16,
-    color: '#ffffff',
     fontSize: 16,
     borderWidth: 1,
-    borderColor: 'rgba(219, 116, 207, 0.2)',
   },
   button: {
     height: 56,
-    backgroundColor: '#7a85ff',
     borderRadius: 16,
     justifyContent: 'center',
     alignItems: 'center',
     marginTop: 8,
-    shadowColor: '#7a85ff',
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.3,
     shadowRadius: 8,
     elevation: 5,
   },
-  disabledButton: {
-    backgroundColor: '#5a65cc',
-  },
   buttonText: {
-    color: '#ffffff',
     fontSize: 18,
     fontWeight: '600',
   },
@@ -389,12 +278,10 @@ const styles = StyleSheet.create({
     marginTop: 16,
   },
   linkText: {
-    color: '#ffffff',
     fontSize: 16,
     opacity: 0.8,
   },
   linkHighlight: {
-    color: '#db74cf',
     fontWeight: '600',
   },
 });

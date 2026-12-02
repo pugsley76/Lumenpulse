@@ -6,10 +6,19 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { VerificationService } from './verification.service';
-import { VerificationStatus, WeightMode } from './dto/verification.dto';
+import {
+  SubmissionStatus,
+  VerificationStatus,
+  WeightMode,
+} from './dto/verification.dto';
+
+import { AuditService } from '../audit/audit.service';
 
 describe('VerificationService', () => {
   let svc: VerificationService;
+  const mockAuditService = {
+    log: jest.fn().mockResolvedValue({ id: 'audit-1' }),
+  };
 
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
@@ -25,6 +34,10 @@ describe('VerificationService', () => {
               return def;
             },
           },
+        },
+        {
+          provide: AuditService,
+          useValue: mockAuditService,
         },
       ],
     }).compile();
@@ -146,6 +159,10 @@ describe('VerificationService', () => {
             },
           },
         },
+        {
+          provide: AuditService,
+          useValue: mockAuditService,
+        },
       ],
     });
 
@@ -190,6 +207,10 @@ describe('VerificationService', () => {
               return def;
             },
           },
+        },
+        {
+          provide: AuditService,
+          useValue: mockAuditService,
         },
       ],
     }).compile();
@@ -237,5 +258,110 @@ describe('VerificationService', () => {
     expect(pending[0].projectId).toBe(2);
 
     expect(svc.listProjects()).toHaveLength(2);
+  });
+
+  // ── Submission workflow ─────────────────────────────────────────────────────
+
+  it('creates submission drafts and sends them to review', () => {
+    const draft = svc.upsertSubmission({
+      projectId: 77,
+      creatorPublicKey: 'GCREATOR',
+      title: 'Project 77',
+      content: 'Draft content',
+    });
+    expect(draft.status).toBe(SubmissionStatus.Draft);
+
+    const inReview = svc.submitForReview(77);
+    expect(inReview.status).toBe(SubmissionStatus.InReview);
+  });
+
+  it('supports changes requested -> draft -> review -> approved -> published', () => {
+    svc.upsertSubmission({
+      projectId: 88,
+      creatorPublicKey: 'GCREATOR',
+      title: 'Project 88',
+      content: 'First draft',
+    });
+    svc.submitForReview(88);
+
+    const changes = svc.requestSubmissionChanges(88, {
+      actorId: 'reviewer-1',
+      note: 'Please refine milestones.',
+    });
+    expect(changes.status).toBe(SubmissionStatus.ChangesRequested);
+    expect(changes.reviewerId).toBe('reviewer-1');
+
+    const revisedDraft = svc.upsertSubmission({
+      projectId: 88,
+      creatorPublicKey: 'GCREATOR',
+      title: 'Project 88 revised',
+      content: 'Updated content',
+    });
+    expect(revisedDraft.status).toBe(SubmissionStatus.Draft);
+
+    svc.submitForReview(88);
+    const approved = svc.approveSubmission(88, { actorId: 'reviewer-2' });
+    expect(approved.status).toBe(SubmissionStatus.Approved);
+
+    const published = svc.publishSubmission(88, {
+      actorId: 'admin-1',
+      note: 'Ready for launch.',
+    });
+    expect(published.status).toBe(SubmissionStatus.Published);
+  });
+
+  it('prevents publishing without approval', () => {
+    svc.upsertSubmission({
+      projectId: 99,
+      creatorPublicKey: 'GCREATOR',
+      title: 'Project 99',
+      content: 'Draft',
+    });
+    svc.submitForReview(99);
+    expect(() => svc.publishSubmission(99, { actorId: 'admin-1' })).toThrow(
+      BadRequestException,
+    );
+  });
+
+  it('assigns reviewer and filters triage queue by reviewerId', async () => {
+    svc.upsertSubmission({
+      projectId: 101,
+      creatorPublicKey: 'GCREATOR',
+      title: 'Project 101',
+      content: 'Draft',
+    });
+    svc.submitForReview(101);
+
+    svc.upsertSubmission({
+      projectId: 102,
+      creatorPublicKey: 'GCREATOR',
+      title: 'Project 102',
+      content: 'Draft 2',
+    });
+    svc.submitForReview(102);
+
+    const assigned = await svc.assignReviewer(
+      101,
+      'admin-user',
+      'reviewer-123',
+    );
+    expect(assigned.reviewerId).toBe('reviewer-123');
+    expect(mockAuditService.log).toHaveBeenCalledWith(
+      'assign_submission_reviewer',
+      'admin-user',
+      null,
+      expect.objectContaining({
+        projectId: 101,
+        newReviewerId: 'reviewer-123',
+      }),
+    );
+
+    const forReviewer = svc.listSubmissions(undefined, 'reviewer-123');
+    expect(forReviewer.length).toBe(1);
+    expect(forReviewer[0].projectId).toBe(101);
+
+    const unassigned = svc.listSubmissions(undefined, 'unassigned');
+    expect(unassigned.some((s) => s.projectId === 102)).toBe(true);
+    expect(unassigned.some((s) => s.projectId === 101)).toBe(false);
   });
 });

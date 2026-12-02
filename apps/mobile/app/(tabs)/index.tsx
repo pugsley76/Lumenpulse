@@ -3,31 +3,34 @@ import { StyleSheet, Text, View, TouchableOpacity, ActivityIndicator } from 'rea
 import { StatusBar as ExpoStatusBar } from 'expo-status-bar';
 import ProtectedRoute from '../../components/ProtectedRoute';
 import { healthApi } from '../../lib/api';
-import { config } from '../../lib/config';
 import { useRouter } from 'expo-router';
 import { useLocalization } from '../../src/context';
 import { Ionicons } from '@expo/vector-icons';
 import { useNotifications } from '../../contexts/NotificationsContext';
+import { useEnvironment } from '../../contexts/EnvironmentContext';
 
 export default function HomeScreen() {
   const router = useRouter();
   const { colors } = useLocalization();
   const { t } = useLocalization();
   const { unreadCount } = useNotifications();
+  const { environmentConfig } = useEnvironment();
   const [healthStatus, setHealthStatus] = useState<string>(t('common.loading'));
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
     testApiConnection();
-  }, []);
+  }, [environmentConfig.apiBaseUrl]);
 
   const testApiConnection = async () => {
     setIsLoading(true);
     const response = await healthApi.check();
     if (response.success && response.data) {
-      setHealthStatus(`${t('home.connected_to')} ${config.api.baseUrl}`);
+      setHealthStatus(`${t('home.connected_to')} ${environmentConfig.apiBaseUrl}`);
     } else {
-      setHealthStatus(`${t('home.failed')}: ${response.error?.message || t('errors.something_went_wrong')}`);
+      setHealthStatus(
+        `${t('home.failed')}: ${response.error?.message || t('errors.something_went_wrong')}`,
+      );
     }
     setIsLoading(false);
   };
@@ -38,7 +41,11 @@ export default function HomeScreen() {
         <ExpoStatusBar style={colors.statusBarStyle} />
         <View style={styles.content}>
           <View style={styles.header}>
-            <Text style={[styles.title, { color: colors.text }]} accessible accessibilityRole="header">
+            <Text
+              style={[styles.title, { color: colors.text }]}
+              accessible
+              accessibilityRole="header"
+            >
               Lumenpulse Mobile
             </Text>
             <Text style={[styles.subtitle, { color: colors.accent }]} accessible>
@@ -53,13 +60,13 @@ export default function HomeScreen() {
                   ? `${t('notifications.title')}, ${unreadCount} ${t('notifications.title')}`
                   : t('notifications.title')
               }
-              accessibilityState={{ unread: unreadCount > 0 }}
+              accessibilityState={{ selected: unreadCount > 0 }}
               accessibilityRole="button"
             >
               <Ionicons name="notifications-outline" size={28} color={colors.accent} />
               {unreadCount > 0 && (
-                <View style={styles.badge}>
-                  <Text style={styles.badgeText}>{unreadCount > 99 ? '99+' : unreadCount}</Text>
+                <View style={[styles.badge, { backgroundColor: colors.danger }]}>
+                  <Text style={[styles.badgeText, { color: colors.onStatus }]}>{unreadCount > 99 ? '99+' : unreadCount}</Text>
                 </View>
               )}
             </TouchableOpacity>
@@ -78,25 +85,31 @@ export default function HomeScreen() {
             </View>
 
             <View style={[styles.glassCard, styles.statusCard]}>
-              <Text style={styles.statusLabel} accessible>
+              <Text style={[styles.statusLabel, { color: colors.accent }]} accessible>
                 {t('home.api_status')}
               </Text>
               {isLoading ? (
-                <ActivityIndicator color="#7a85ff" style={styles.loader} accessibilityLabel={t('common.loading')} />
+                <ActivityIndicator
+                  color={colors.accentSecondary}
+                  style={styles.loader}
+                  accessibilityLabel={t('common.loading')}
+                />
               ) : (
-                <Text style={styles.statusText} accessible>
+                <Text style={[styles.statusText, { color: colors.text }]} accessible>
                   {healthStatus}
                 </Text>
               )}
               <TouchableOpacity
-                style={styles.retryButton}
+                style={[styles.retryButton, { backgroundColor: colors.accentMuted, borderColor: colors.cardBorder }]}
                 onPress={testApiConnection}
                 disabled={isLoading}
                 accessibilityRole="button"
                 accessibilityLabel={t('common.retry')}
                 accessibilityHint={t('home.test_connection')}
               >
-                <Text style={styles.retryButtonText} accessible>{t('home.test_connection')}</Text>
+                <Text style={[styles.retryButtonText, { color: colors.accentSecondary }]} accessible>
+                  {t('home.test_connection')}
+                </Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -110,7 +123,9 @@ export default function HomeScreen() {
             accessibilityLabel={t('home.get_started')}
             accessibilityHint="Navigate to main features"
           >
-            <Text style={styles.buttonText} accessible>{t('home.get_started')}</Text>
+            <Text style={[styles.buttonText, { color: colors.onAccent }]} accessible>
+              {t('home.get_started')}
+            </Text>
           </TouchableOpacity>
         </View>
       </View>
@@ -134,7 +149,6 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: 0,
     right: 0,
-    backgroundColor: '#ff4757',
     borderRadius: 9,
     minWidth: 18,
     height: 18,
@@ -143,7 +157,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     zIndex: 1,
   },
-  badgeText: { color: '#ffffff', fontSize: 10, fontWeight: '700', lineHeight: 13 },
+  badgeText: { fontSize: 10, fontWeight: '700', lineHeight: 13 },
   comingSoon: { flex: 1, justifyContent: 'center', alignItems: 'center' },
   glassCard: { padding: 24, borderRadius: 24, borderWidth: 1, width: '100%' },
   cardText: { fontSize: 16, textAlign: 'center', lineHeight: 24, opacity: 0.8 },
@@ -157,19 +171,17 @@ const styles = StyleSheet.create({
     shadowRadius: 8,
     elevation: 5,
   },
-  buttonText: { color: '#ffffff', fontSize: 18, fontWeight: '600' },
+  buttonText: { fontSize: 18, fontWeight: '600' },
   statusCard: { marginTop: 16 },
-  statusLabel: { color: '#db74cf', fontSize: 14, fontWeight: '600', marginBottom: 8 },
-  statusText: { color: '#ffffff', fontSize: 12, opacity: 0.8, marginBottom: 12 },
+  statusLabel: { fontSize: 14, fontWeight: '600', marginBottom: 8 },
+  statusText: { fontSize: 12, opacity: 0.8, marginBottom: 12 },
   loader: { marginVertical: 12 },
   retryButton: {
-    backgroundColor: 'rgba(122, 133, 255, 0.2)',
     paddingVertical: 8,
     paddingHorizontal: 16,
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: 'rgba(122, 133, 255, 0.3)',
     alignSelf: 'center',
   },
-  retryButtonText: { color: '#7a85ff', fontSize: 12, fontWeight: '600' },
+  retryButtonText: { fontSize: 12, fontWeight: '600' },
 });
